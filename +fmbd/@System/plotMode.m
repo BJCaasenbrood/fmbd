@@ -15,16 +15,7 @@ function h = plotMode(s, x, v, opts)
     V = arrayfun(@(i) vertices(s, i, xm, 1, 1), 1:nb, 'UniformOutput', false);
 
     % colour: displacement of each node from x0 (point masses stay grey)
-    C = cell(1, nb);
-    largest = eps;
-    for i = 1:nb
-        if isempty(s.Bodies{i}.F)
-            C{i} = [0.5 0.5 0.5];
-        else
-            C{i} = vecnorm(V{i} - V0{i}, 2, 2);
-            largest = max([largest; C{i}]);
-        end
-    end
+    [C, largest] = modeColors(s, x, a, v, V0);
     h = drawBodies(s.Bodies, V, C);
     colormap(gca, turbo);
     clim([0, largest]);

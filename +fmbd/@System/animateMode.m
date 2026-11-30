@@ -15,14 +15,19 @@ function animateMode(s, x, v, opts)
     end
 
     % scale the mode shape to the desired amplitude
-    [x, a] = modeScale(s, x, v, opts.Amplitude);
-    nb = numel(s.Bodies); % number of bodies
+    [x, a, V0] = modeScale(s, x, v, opts.Amplitude);
 
     % plot the initial configuration; rigid bodies in their own frame, so
-    % each frame only moves their matrix
+    % each frame only moves their matrix. Colours as in plotMode: the node
+    % displacement at the peak of the mode, fixed while the shape moves.
     cla;
+    [C, largest] = modeColors(s, x, a, v, V0);
     [V, M] = bodyGeometry(s, x, size(x.nu, 2), 1);
-    h = drawBodies(s.Bodies, V, num2cell(lines(nb), 2)', M);
+    h = drawBodies(s.Bodies, V, C, M);
+    colormap(gca, turbo);
+    clim([0, largest]);
+    cb = colorbar;
+    cb.Label.String = 'displacement (at the peak)';
     axis manual
     ttl = char(opts.Title);
 
