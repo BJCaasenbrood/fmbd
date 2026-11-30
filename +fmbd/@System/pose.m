@@ -9,9 +9,7 @@ function pose(s, varargin)
         value = varargin{i+1};
         [kind, k] = lookup(s, name, true);
         assert(strcmp(kind, 'joint'), 'fmbd:pose', '%s is not a joint.', string(name));
-        nFree = nnz(s.Joints(k).free);
-        assert(isempty(value) || numel(value) == nFree, 'fmbd:pose', ...
-            '%s: %d value(s) expected.', string(name), nFree);
+        checkPosition(s.Joints(k).free, value, char(name), 'fmbd:pose');
         s.Joints(k).position = value(:);
     end
     s.built = false;

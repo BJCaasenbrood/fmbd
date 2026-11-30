@@ -15,11 +15,14 @@ function animateMode(s, x, v, opts)
     end
 
     % scale the mode shape to the desired amplitude
-    [x, a, V0] = modeScale(s, x, v, opts.Amplitude);  
+    [x, a] = modeScale(s, x, v, opts.Amplitude);
     nb = numel(s.Bodies); % number of bodies
-    
-    % plot the initial configuration
-    cla; h = drawBodies(s.Bodies, V0, num2cell(lines(nb), 2)');
+
+    % plot the initial configuration; rigid bodies in their own frame, so
+    % each frame only moves their matrix
+    cla;
+    [V, M] = bodyGeometry(s, x, size(x.nu, 2), 1);
+    h = drawBodies(s.Bodies, V, num2cell(lines(nb), 2)', M);
     axis manual
     ttl = char(opts.Title);
 
@@ -32,7 +35,11 @@ function animateMode(s, x, v, opts)
 
     if ~isempty(ttl), title(ttl); end
 
-    % helper function to update the vertices    
-    playback(h, opts.Duration, @(c) setVertices(h, arrayfun(@(i) vertices(s, i, ...
-        s.perturb(x, a*sin(2*pi*opts.Rate*c)*v), 1, 1), 1:nb, 'UniformOutput', false)));
+    playback(h, opts.Duration, @(c) frame(c));
+
+    % move the bodies to the mode at phase 2 pi Rate c
+    function frame(c)
+        [V, M] = bodyGeometry(s, s.perturb(x, a*sin(2*pi*opts.Rate*c)*v), 1, 1);
+        setVertices(h, V, M);
+    end
 end

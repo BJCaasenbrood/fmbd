@@ -47,11 +47,9 @@ function name = joint(s, A, B, type, opts)
     p = opts.Point;
     if isempty(p), p = s.Refs(iB).x; end
 
-    for option = {'Position', 'Velocity'}
-        value = opts.(option{1});
-        assert(isempty(value) || numel(value) == nFree, 'fmbd:joint', ...
-            '%s: %d value(s) expected.', option{1}, nFree);
-    end
+    checkPosition(free, opts.Position, 'Position', 'fmbd:joint');
+    assert(isempty(opts.Velocity) || numel(opts.Velocity) == nFree, 'fmbd:joint', ...
+        'Velocity: %d value(s) expected.', nFree);
 
     name = opts.Name;
     if isempty(name), name = sprintf('joint%d', numel(s.Joints) + 1); end
