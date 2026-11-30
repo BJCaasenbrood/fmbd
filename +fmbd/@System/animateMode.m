@@ -18,25 +18,17 @@ function animateMode(s, x, v, opts)
     [x, a, V0] = modeScale(s, x, v, opts.Amplitude);
 
     % plot the initial configuration; rigid bodies in their own frame, so
-    % each frame only moves their matrix. Colours as in plotMode, from the
-    % node displacement at the peak of the mode (the colour data).
+    % each frame only moves their matrix. Colours as in plotMode: the node
+    % displacement at the peak of the mode, fixed while the shape moves.
     cla;
     [C, largest] = modeColors(s, x, a, v, V0);
     [V, M] = bodyGeometry(s, x, size(x.nu, 2), 1);
     h = drawBodies(s.Bodies, V, C, M);
-    ax = gca;
-    colormap(ax, turbo);
-    clim(ax, [0, largest]);
-    cb = colorbar(ax);
-    cb.Label.String = 'displacement';
+    colormap(gca, turbo);
+    clim([0, largest]);
+    cb = colorbar;
+    cb.Label.String = 'displacement (at the peak)';
     axis manual
-
-    % live colours without new colour data: the displacement is |sin| times
-    % the peak, so stretch the colour limits by 1/|sin| instead. The
-    % colorbar keeps its labels (true displacements); only its tick
-    % positions follow the stretch, so it looks fixed.
-    ticks = cb.Ticks;
-    cb.TickLabels = compose('%.3g', ticks);
     ttl = char(opts.Title);
 
     % play the animation
@@ -52,11 +44,7 @@ function animateMode(s, x, v, opts)
 
     % move the bodies to the mode at phase 2 pi Rate c
     function frame(c)
-        phase = sin(2*pi*opts.Rate*c);
-        [V, M] = bodyGeometry(s, s.perturb(x, a*phase*v), 1, 1);
+        [V, M] = bodyGeometry(s, s.perturb(x, a*sin(2*pi*opts.Rate*c)*v), 1, 1);
         setVertices(h, V, M);
-        stretch = 1/max(abs(phase), 1e-3); % near the rest position: all dark
-        clim(ax, [0, largest*stretch]);
-        cb.Ticks = ticks*stretch;
     end
 end
