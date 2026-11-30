@@ -2,7 +2,8 @@ function animateMode(s, x, v, opts)
 %ANIMATEMODE Animate a mode shape in slow motion.
 %   s.animateMode(x0, v) with x0 and v = V(:,k) from modes.
 %   Options: Amplitude (default 0.05), Frequency (Hz, for the title),
-%   Rate (cycles per second, default 1), Duration (s, default 3), Title.
+%   Rate (cycles per second, default 1), Duration (s, default 3), Title,
+%   Color (default true: colour by displacement; false: one colour per body).
     arguments
         s
         x struct
@@ -12,6 +13,7 @@ function animateMode(s, x, v, opts)
         opts.Rate (1,1) double {mustBePositive} = 1
         opts.Duration (1,1) double {mustBePositive} = 3
         opts.Title = []
+        opts.Color (1,1) logical = true
     end
 
     % scale the mode shape to the desired amplitude
@@ -21,13 +23,17 @@ function animateMode(s, x, v, opts)
     % each frame only moves their matrix. Colours as in plotMode: the node
     % displacement at the peak of the mode, fixed while the shape moves.
     cla;
-    [C, largest] = modeColors(s, x, a, v, V0);
     [V, M] = bodyGeometry(s, x, size(x.nu, 2), 1);
-    h = drawBodies(s.Bodies, V, C, M);
-    colormap(gca, turbo);
-    clim([0, largest]);
-    cb = colorbar;
-    cb.Label.String = 'displacement (at the peak)';
+    if opts.Color
+        [C, largest] = modeColors(s, x, a, v, V0);
+        h = drawBodies(s.Bodies, V, C, M);
+        colormap(gca, turbo);
+        clim([0, largest]);
+        cb = colorbar;
+        cb.Label.String = 'displacement (at the peak)';
+    else
+        h = drawBodies(s.Bodies, V, num2cell(lines(numel(s.Bodies)), 2)', M);
+    end
     axis manual
     ttl = char(opts.Title);
 
