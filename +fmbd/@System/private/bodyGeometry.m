@@ -14,7 +14,7 @@ function [V, M] = bodyGeometry(s, x, k, scale)
         else
             rows = s.bodyOffset(i) + (1:s.Bodies{i}.nNode);
             V{i} = B.Xl(rows, :);
-            if isempty(rows), V{i} = [0 0 0]; end % point mass: at its frame origin
+            if isempty(rows), V{i} = s.bodyCenter(:,i)'; end % point mass: its centre
             M{i} = [x.R(:,:,u,k), x.r(:,u,k); 0 0 0 1];
         end
     end

@@ -15,7 +15,8 @@ classdef System < handle
 %   exact; deformation is linear.
 %
 %   Elastic bodies tied together are reduced as one group; a fixed group is
-%   grounded. Bodies are defined in a relaxed reference; elastic bodies start
+%   grounded. Rigid bodies joined by fixed joints move as one unit, and a
+%   rigid unit fixed to the ground has no coordinates (exact, fewer unknowns). Bodies are defined in a relaxed reference; elastic bodies start
 %   undeformed.
 %
 %   A controller outside simulate: s.simulation advances the model one step at
@@ -53,9 +54,11 @@ end
 properties (Access = private)
     built = false
     units % units (rigid bodies, elastic groups): elastic, m, J, c0, Xl, ne, Phi,
-            % Q, s, CR, Kc, Dc, Mee, Psi, cpl, cols, ecols
+            % Q, s, CR, Kc, Dc, Mee, Psi, cpl, cols, ecols, frozen (fixed
+            % to the ground: no columns)
     bodyUnit % unit of each body
     bodyOffset % node offset of each body in its unit
+    bodyCenter % centre of mass of each rigid body in its unit frame (3 x bodies)
     anchors % anchors (body frames, couplings): body, frame, x0, Psi
     refFrames % reference points: anchor, s (offset in the anchor frame), x0
     jointFrames % joints and ground supports: A, B (anchors), a, b, QA, QB, free, k, c

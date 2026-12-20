@@ -22,7 +22,7 @@ function q = initialConfiguration(s, q)
     unstretched = s.transData(arrayfun(@(T) ~isempty(T.k) && ~isGiven(T), s.transData));
 
     % only the frames move; the modal coordinates stay zero
-    frames = arrayfun(@(B) B.cols(1:6), s.units, 'UniformOutput', false);
+    frames = arrayfun(@(B) B.cols(1:min(6, end)), s.units, 'UniformOutput', false); % none if frozen
     frames = [frames{:}];
 
     % approach large positions in increments of at most 0.3

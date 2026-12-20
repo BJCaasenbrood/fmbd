@@ -4,7 +4,7 @@ function V = vertices(s, i, x, k, scale)
     u = s.bodyUnit(i);
     B = s.units(u);
     rows = s.bodyOffset(i) + (1:s.Bodies{i}.nNode);
-    if isempty(rows), V = x.r(:,u,k)';  return, end
+    if isempty(rows), V = (x.R(:,:,u,k)*s.bodyCenter(:,i) + x.r(:,u,k))';  return, end
     U = B.Xl(rows, :);
     if B.elastic
         d = 3*rows - [2; 1; 0];

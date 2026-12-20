@@ -56,16 +56,21 @@ function P = kernelModel(s)
 end
 
 function q = buildUnits(s)
-% Units: each rigid body, and each group of elastic bodies tied together.
-% A unit gets its columns in nu and an anchor at its frame. Returns the
-% reference configuration q.
+% Units: each group of elastic bodies tied together, and each group of rigid
+% bodies that move as one (joined by fixed joints). A rigid group fixed to
+% the ground is frozen: it gets no velocities. Every other unit gets its
+% columns in nu and an anchor at its frame. Returns the reference
+% configuration q. The joints that merge or freeze stay in the model: their
+% constraints are then trivial, and build drops them with the redundant rows.
     nb = numel(s.Bodies);
     group = tiedGroups(s);
+    [group, frozen] = rigidGroups(s, group);
     groups = unique(group, 'stable');
     nUnits = numel(groups);
 
     s.bodyUnit = zeros(1, nb);
     s.bodyOffset = zeros(1, nb);
+    s.bodyCenter = zeros(3, nb);
     s.anchors = struct('body', {}, 'frame', {}, 'x0', {}, 'Psi', {});
     s.units = [];
     nCols = 0; % velocities assigned so far
@@ -73,18 +78,22 @@ function q = buildUnits(s)
     for u = 1:nUnits
         members = find(group == groups(u));
         s.bodyUnit(members) = u;
-        if isscalar(members) && s.Bodies{members}.Rigid
-            B = rigidUnit(s.Bodies{members});
+        nodeOffset = cumsum([0, cellfun(@(b) b.nNode, s.Bodies(members))]);
+        s.bodyOffset(members) = nodeOffset(1:end-1);
+        if s.Bodies{members(1)}.Rigid
+            [B, centers] = rigidUnit(s.Bodies(members));
+            s.bodyCenter(:, members) = centers;
+            B.frozen = frozen(members(1));
         else
-            nodeOffset = cumsum([0, cellfun(@(b) b.nNode, s.Bodies(members))]);
-            s.bodyOffset(members) = nodeOffset(1:end-1);
             B = elasticGroup(s, members);
+            B.frozen = false;
         end
 
         % columns of the unit in nu = [v; omega; etaDot], and in q.e
-        B.cols = nCols + (1:6 + B.ne);
+        nVel = (6 + B.ne)*~B.frozen;
+        B.cols = nCols + (1:nVel);
         B.ecols = nModal + (1:B.ne);
-        nCols = nCols + 6 + B.ne;
+        nCols = nCols + nVel;
         nModal = nModal + B.ne;
 
         s.units = [s.units, B];
@@ -95,6 +104,47 @@ function q = buildUnits(s)
     q = struct('r', reshape([s.units.c0], 3, nUnits), ...
                'R', repmat(eye(3), 1, 1, nUnits), ...
                'e', zeros(nModal, 1));
+end
+
+function [group, frozen] = rigidGroups(s, group)
+% Rigid bodies joined by fixed joints move as one: they get one group (the
+% lowest body index). frozen(i) is true when the group of body i is fixed
+% to the ground, by a fixed joint to the ground or a full support (fix).
+    nb = numel(s.Bodies);
+    ground = nb + 1;
+    parent = 1:ground;
+    isRigidRef = @(r) isempty(s.Refs(r).nodes) && s.Bodies{s.Refs(r).body}.Rigid;
+    for J = s.Joints
+        rigidEnds = (J.A == 0 || isRigidRef(J.A)) && isRigidRef(J.B);
+        if ~any(J.free) && rigidEnds
+            parent = join(parent, endNode(s, J.A, ground), endNode(s, J.B, ground));
+        end
+    end
+    for f = s.Fixes
+        full = isempty(f.dirs) || all(ismember(1:6, f.dirs));
+        if strcmp(f.kind, 'ref') && full && isRigidRef(f.idx)
+            parent = join(parent, s.Refs(f.idx).body, ground);
+        end
+    end
+    frozen = false(1, nb);
+    for i = 1:nb
+        if ~s.Bodies{i}.Rigid, continue, end
+        group(i) = groupRoot(parent, i);
+        frozen(i) = groupRoot(parent, ground) == group(i);
+    end
+end
+
+function n = endNode(s, r, ground)
+% Body of reference point r, or the ground (r = 0).
+    n = ground;
+    if r > 0, n = s.Refs(r).body; end
+end
+
+function parent = join(parent, a, b)
+% Union of the groups of a and b; the lower index stays the root.
+    a = groupRoot(parent, a);
+    b = groupRoot(parent, b);
+    parent(max(a, b)) = min(a, b);
 end
 
 function group = tiedGroups(s)
@@ -119,11 +169,29 @@ function i = groupRoot(parent, i)
     end
 end
 
-function B = rigidUnit(b)
-% Unit of a rigid body: frame at the centre of mass, no modes.
-    [m, c, J] = b.massProperties();
-    B = struct('elastic', false, 'm', m, 'J', J, 'c0', c(:), 'Xl', b.X - c(:)', ...
-               'ne', 0, 'Phi', zeros(3*b.nNode, 0), 'Q', [], 's', [], 'CR', [], ...
+function [B, centers] = rigidUnit(bodies)
+% Unit of rigid bodies that move as one (one body, or several joined by
+% fixed joints): frame at their common centre of mass, no modes. centers
+% are the centres of mass of the bodies in that frame.
+    n = numel(bodies);
+    m = zeros(1, n);
+    c = zeros(3, n);
+    J = zeros(3, 3, n);
+    for i = 1:n
+        [m(i), ci, J(:,:,i)] = bodies{i}.massProperties();
+        c(:, i) = ci(:);
+    end
+    mass = sum(m);
+    c0 = c*m'/mass;
+    centers = c - c0;
+    Jc = zeros(3); % inertia about c0: parallel axes
+    for i = 1:n
+        d = centers(:, i);
+        Jc = Jc + J(:,:,i) + m(i)*((d'*d)*eye(3) - d*d');
+    end
+    X = cell2mat(cellfun(@(b) b.X, bodies(:), 'UniformOutput', false));
+    B = struct('elastic', false, 'm', mass, 'J', (Jc + Jc')/2, 'c0', c0, 'Xl', X - c0', ...
+               'ne', 0, 'Phi', zeros(3*size(X, 1), 0), 'Q', [], 's', [], 'CR', [], ...
                'Kc', [], 'Dc', [], 'Mee', [], 'Psi', zeros(6, 0, 0), 'cpl', [], ...
                'grounded', false, 'Q9', [], 'CRx', [], 'Qaz', [], 'Qju', [], 'Qjz', []);
 end
@@ -204,7 +272,8 @@ function addJoint(s, iA, iB, p, R, free, k, c)
     refB = s.refFrames(iB);
     anchorB = refB.anchor;
     b = p - refB.x0 + refB.s;
-    assert(anchorA ~= anchorB, 'fmbd:joint', 'A joint connects a reference point to itself.');
+    % anchorA == anchorB: a fixed joint inside a merged rigid unit, whose
+    % constraints are trivial (dropped with the redundant rows)
 
     % stiffness and damping on the free coordinates
     nFree = nnz(free);

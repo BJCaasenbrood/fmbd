@@ -231,6 +231,7 @@ struct Model {
         outType = dbl(P, "outType");
     }
     int col(int u) const { return int(uCol[u]) - 1; }   // first column of unit u (0-based)
+    bool frozen(int u) const { return uCol[u] == 0; }   // fixed to the ground: no columns
     int ne(int u) const { return int(uNe[u]); }
     int ecol(int u) const { return int(uECol[u]) - 1; } // first modal coordinate of unit u
 };
@@ -274,6 +275,7 @@ Config readConfig(const Model& m, const mxArray* q) {
 Config retract(const Model& m, const Config& q, const std::vector<double>& dq) {
     Config p = q;
     for (int u = 0; u < m.nU; ++u) {
+        if (m.frozen(u)) continue;
         int c = m.col(u);
         for (int i = 0; i < 3; ++i) p.r[3*u + i] += dq[c + i];
         V3 w; for (int i = 0; i < 3; ++i) w[i] = dq[c + 3 + i];
@@ -309,6 +311,7 @@ public:
         anchorDone_[k] = true;
         if (k == 0) { a.R = eye3(); return a; }
         int ia = k - 1, u = int(m_.aBody[ia]) - 1, ne = m_.ne(u);
+        if (m_.frozen(u)) { a.r = q_.rr(u); a.R = q_.RR(u); return a; } // no velocities: w = 0
         a.c0 = m_.col(u);
         a.w = 6 + ne;
         a.Jv = Mat(3, a.w);
@@ -646,7 +649,7 @@ void forces(const Model& m, const Config& q, Kinematics& kin, const double* nu, 
                 for (int a = 0; a < ne; ++a)
                     for (int b = 0; b < ne; ++b) Kt(c + 6 + a, c + 6 + b) = Kc[a + ne*b];
             }
-        } else {
+        } else if (!m.frozen(i)) {
             double mass = m.uM[i];
             M3 J = mat(&m.uJ[9*i]);
             V3 w = vec(nu + c + 3);
@@ -783,7 +786,7 @@ void massMatrix(const Model& m, const Config& q, Mat& M) {
             std::vector<double> Fb;
             elasticTerms(m, i, q.RR(i), &q.e[m.ecol(i)], nullptr, false, false, Mb, Fb, Cb);
             for (int a = 0; a < nb; ++a) for (int b = 0; b < nb; ++b) M(c + a, c + b) = Mb(a, b);
-        } else {
+        } else if (!m.frozen(i)) {
             M3 J = mat(&m.uJ[9*i]);
             for (int a = 0; a < 3; ++a) {
                 M(c + a, c + a) = m.uM[i];

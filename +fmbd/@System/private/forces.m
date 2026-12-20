@@ -26,7 +26,7 @@ function [F, Kt, Ct, M] = forces(s, q, nu, u, tangents)
             else
                 [M(c, c), F(c)] = elasticTerms(B, R, eta, nu(c), g);
             end
-        else
+        elseif ~B.frozen
             omega = nu(c(4:6));
             M(c(1:3), c(1:3)) = B.m*eye(3); % M is zero elsewhere: no blkdiag
             M(c(4:6), c(4:6)) = B.J;

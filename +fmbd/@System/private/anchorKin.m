@@ -15,6 +15,11 @@ function [ra, Ra, Jv, Jw] = anchorKin(s, k, q)
     c = B.cols;
     r = q.r(:, A.body);
     R = q.R(:,:,A.body);
+    if B.frozen % fixed to the ground: no velocities (rigid, so the frame anchor)
+        ra = r;
+        Ra = R;
+        return
+    end
     Jv(:, c(1:3)) = eye(3);
 
     if A.frame % the unit frame itself
