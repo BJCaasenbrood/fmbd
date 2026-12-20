@@ -1,5 +1,11 @@
 # fmbd — Flexible Multi-Body Dynamics in MATLAB
 
+[![CI](https://github.com/BJCaasenbrood/fmbd/actions/workflows/ci.yml/badge.svg)](https://github.com/BJCaasenbrood/fmbd/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/BJCaasenbrood/fmbd/branch/main/graph/badge.svg)](https://codecov.io/gh/BJCaasenbrood/fmbd)
+[![MATLAB](https://img.shields.io/badge/MATLAB-R2022a%2B-orange.svg)](https://www.mathworks.com/products/matlab.html)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Open in MATLAB Online](https://www.mathworks.com/images/responsive/global/open-in-matlab-online.svg)](https://matlab.mathworks.com/open/github/v1?repo=BJCaasenbrood/fmbd)
+
 fmbd builds dynamic models of mechanisms from STL parts. Rigid parts only need their surface or
 their mass properties. Elastic parts are meshed with Gmsh and reduced to a few modes that move with
 the part. The parts are connected with joints, couplings, ties, springs, dampers and

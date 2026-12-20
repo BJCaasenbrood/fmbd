@@ -12,10 +12,9 @@ examples/html/
 # local scripts
 /main_ivr*.m
 
-# documentation and tests, kept local for now
+# documentation, kept local for now
 /doc/
 /docs/
-/tests/
 
 # geometry
 *.stl
