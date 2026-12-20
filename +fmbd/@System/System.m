@@ -21,10 +21,15 @@ classdef System < handle
 %   A controller outside simulate: s.simulation advances the model one step at
 %   a time, and fmbd.Plant makes it a Simulink block.
 %
+%   Engine: "auto" (default) evaluates forces, constraints and outputs with
+%   the C++ kernel when it is built (fmbd.buildKernel), else in MATLAB;
+%   "cpp" or "matlab" choose one. Both give the same results.
+%
 %   Theory and notation: paper.md.
 
 properties
     Gravity (1,3) double = [0 0 0] % gravity vector, e.g. [0 0 -9.81]
+    Engine (1,1) string {mustBeMember(Engine, ["auto", "cpp", "matlab"])} = "auto" % C++ kernel or MATLAB
 end
 
 properties (SetAccess = private)
@@ -64,6 +69,7 @@ properties (Access = private)
     nu0 % initial velocities
     keepRows % independent constraint rows
     kinCache = [] % joint kinematics at the last configuration (jointKin)
+    kernel = [] % packed model for the C++ kernel (pack), [] for MATLAB
 end
 
 methods
@@ -72,6 +78,16 @@ methods
             opts.Gravity (1,3) double = [0 0 0]
         end
         s.Gravity = opts.Gravity;
+    end
+
+    function set.Gravity(s, g)
+        s.Gravity = g;
+        s.built = false; %#ok<MCSUP> the packed model (C++ kernel) holds gravity
+    end
+
+    function set.Engine(s, engine)
+        s.Engine = engine;
+        s.built = false; %#ok<MCSUP> the next use chooses the engine again
     end
 
     function names = get.InputName(s),  names = {s.Inputs.Name}; end

@@ -2,6 +2,10 @@ function [F, Kt, Ct, M] = forces(s, q, nu, u, tangents)
 % Generalised forces F (Eqs. 2.2, 4.5, 6.1) and the mass matrix M. With
 % tangents (default true) also Kt = -dF/dq and Ct = -dF/dnu, Eq. (7.4).
     if nargin < 5, tangents = true; end
+    if ~isempty(s.kernel) % C++ kernel (same results)
+        [F, Kt, Ct, M] = fmbdKernel('forces', s.kernel, q, nu, u, tangents);
+        return
+    end
     n = s.nv;
     F = zeros(n, 1);
     Kt = zeros(n);

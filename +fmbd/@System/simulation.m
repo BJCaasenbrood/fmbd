@@ -44,6 +44,7 @@ function sm = simulation(s, opts)
     ca = (1 - alphaF)/(1 - alphaM);
     P = struct('h', h, 'alphaM', alphaM, 'alphaF', alphaF, 'gam', gam, 'bet', bet, ...
                'ca', ca, 'tol', opts.Tol, 'maxIter', maxIter);
+    kernelParams = [h, alphaM, alphaF, gam, bet, ca, opts.Tol, maxIter];
 
     % outputs: struct field names, and per signal the first signal on the
     % same joint, point or node set (its coordinates are computed once)
@@ -51,6 +52,10 @@ function sm = simulation(s, opts)
     keys = arrayfun(@(g) sprintf('%s %d', g.kind, g.idx), s.outSignals, 'UniformOutput', false);
     [~, first, group] = unique(keys, 'stable');
     outFirst = first(group);
+    nOut = numel(outNames);
+    yTemplate = cell2struct(num2cell(zeros(nOut, 1)), outNames, 1);
+    if nOut == 0, yTemplate = struct(); end
+    yNow = []; % the outputs of the current state, once known
 
     % start: accelerations and multipliers that satisfy Eq. (4.6)
     [q, nu] = stateAt(s, opts.Initial);
@@ -69,20 +74,35 @@ function sm = simulation(s, opts)
                 'time', @timeNow);
 
     function [y, yv] = outputsNow()
-        [y, yv] = outputs(s, q, nu, nuDot, outNames, outFirst);
+        if isempty(yNow) % not yet known for this state (the kernel's step returns them)
+            [~, yNow] = outputs(s, q, nu, nuDot, outNames, outFirst);
+        end
+        yv = yNow;
+        y = yTemplate; % fields set one by one: cheaper than cell2struct each step
+        for i = 1:nOut, y.(outNames{i}) = yv(i); end
     end
 
     function update(uNew)
-        assert(numel(uNew) == nIn, 'fmbd:simulation', '%d input value(s) expected (%s).', ...
-               nIn, strjoin(s.InputName, ', '));
+        if numel(uNew) ~= nIn % (not assert: its message would be built every step)
+            error('fmbd:simulation', '%d input value(s) expected (%s).', nIn, strjoin(s.InputName, ', '));
+        end
         u = double(uNew(:));
         if ~started % the first input sets the start accelerations
             [nuDot, lambda] = accelerations(s, q, nu, u);
             a = nuDot;
         end
-        % the step itself is a local function: shared (nested) variables are
-        % slow to access in MATLAB's inner loops
-        [q, nu, nuDot, a, lambda] = integrate(s, q, nu, nuDot, a, lambda, u, t, P);
+        if ~isempty(s.kernel) % the whole step in the C++ kernel (same results)
+            [q, nu, nuDot, a, lambda, info, yNow] = fmbdKernel('step', s.kernel, q, nu, nuDot, a, ...
+                                                               lambda, u, kernelParams);
+            if info(1) == P.maxIter && info(2) > 1e3*P.tol
+                warning('fmbd:simulate', 'Newton did not converge at t = %g s; try a smaller Step.', t + h);
+            end
+        else
+            % the step itself is a local function: shared (nested) variables
+            % are slow to access in MATLAB's inner loops
+            [q, nu, nuDot, a, lambda] = integrate(s, q, nu, nuDot, a, lambda, u, t, P);
+            yNow = []; % the outputs of the new state, computed when asked
+        end
         t = t + h;
         started = true;
     end
@@ -158,6 +178,12 @@ function [y, values] = outputs(s, q, nu, nuDot, names, first)
 % Signal i reuses the coordinates of signal first(i) (same joint, point or
 % node set). nuDot is needed for acceleration outputs.
     nOut = numel(s.outSignals);
+    if ~isempty(s.kernel) % C++ kernel (same results)
+        values = fmbdKernel('outputs', s.kernel, q, nu, nuDot);
+        y = cell2struct(num2cell(values), names, 1);
+        if nOut == 0, y = struct(); end
+        return
+    end
     values = zeros(nOut, 1);
     coords = cell(nOut, 1);
     Jcs = cell(nOut, 1);

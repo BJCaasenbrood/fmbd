@@ -2,6 +2,10 @@ function q = updateTurns(s, q)
 % Store the twist angles of q (joints and reference points) as the branch
 % references for the next configuration, so the twist stays continuous over
 % any number of turns (see rotationCoords). Call after each accepted step.
+    if ~isempty(s.kernel) % C++ kernel (same results)
+        [q.psiJ, q.psiR] = fmbdKernel('turns', s.kernel, q);
+        return
+    end
     qOld = q;
     for j = 1:numel(s.jointFrames)
         c = jointKin(s, j, qOld);

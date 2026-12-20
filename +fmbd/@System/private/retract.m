@@ -1,6 +1,10 @@
 function q = retract(s, q, dq)
 % Increment q by dq: positions add (world), rotations update on the right
 % (unit frame), modal coordinates add. Eq. (1.2).
+    if ~isempty(s.kernel) % C++ kernel (same results)
+        q = fmbdKernel('retract', s.kernel, q, dq);
+        return
+    end
     for i = 1:numel(s.units)
         c = s.units(i).cols;
         q.r(:, i) = q.r(:, i) + dq(c(1:3));

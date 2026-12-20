@@ -68,6 +68,21 @@ derivative gain on a light motor) therefore needs a small `Step`: roughly `Step 
 the inertia the motor feels at high frequency. A real controller sampled at that rate has the same
 limit.
 
+## Speed: the C++ kernel
+The forces, constraints and outputs that `simulate`, `equilibrium` and `linearize` evaluate in
+every step can run in C++. Build the kernel once with a C++ compiler set up for MATLAB
+(`mex -setup C++`: gcc on Linux, Xcode on macOS, MinGW-w64 from the Add-On Explorer or Visual
+Studio on Windows):
+
+```matlab
+fmbd.buildKernel
+```
+
+Systems then use it automatically (`s.Engine = "auto"`), with the same results as the MATLAB code;
+a simulation of tutorial 1 runs about 3.5 times faster. `s.Engine = "matlab"` or `"cpp"` chooses
+one. The kernel (`+fmbd/src/fmbdKernel.cpp`) is a port of the MATLAB functions, which remain the
+reference; rebuild it after updating fmbd.
+
 ## Installing Gmsh
 fmbd calls the Gmsh executable (version 4). It uses `$GMSH` if that is set, and otherwise `gmsh`
 on the PATH.

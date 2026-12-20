@@ -3,6 +3,7 @@ function build(s)
 % solvers use. Runs on first use, and again after the model has changed.
     if s.built, return, end
     s.kinCache = []; % joint kinematics of the old model (see jointKin)
+    s.kernel = [];   % the C++ kernel gets the new model at the end
 
     q = buildUnits(s);
     buildReferencePoints(s);
@@ -37,7 +38,21 @@ function build(s)
 
     s.q0 = q;
     s.nu0 = initialVelocities(s, q);
+    s.kernel = kernelModel(s);
     s.built = true;
+end
+
+function P = kernelModel(s)
+% The packed model for the C++ kernel, or [] for the MATLAB code (Engine;
+% for "auto" the environment variable FMBD_ENGINE can choose, e.g. in tests).
+    engine = s.Engine;
+    if engine == "auto" && ~isempty(getenv('FMBD_ENGINE')), engine = string(getenv('FMBD_ENGINE')); end
+    available = exist('fmbdKernel', 'file') == 3;
+    if engine == "cpp" && ~available
+        error('fmbd:System', 'Engine "cpp": the C++ kernel is not built; run fmbd.buildKernel.');
+    end
+    P = [];
+    if available && engine ~= "matlab", P = pack(s); end
 end
 
 function q = buildUnits(s)

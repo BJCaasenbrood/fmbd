@@ -2,6 +2,10 @@ function [g, G] = constraints(s, q, reduce)
 % Constraints g(q) = 0 and their Jacobian G (Section 5). With reduce
 % (default true) only the independent rows s.keepRows are returned.
     if nargin < 3, reduce = true; end
+    if ~isempty(s.kernel) % C++ kernel (same results)
+        [g, G] = fmbdKernel('constraints', s.kernel, q, reduce);
+        return
+    end
     g = zeros(0, 1);
     G = zeros(0, s.nv);
 

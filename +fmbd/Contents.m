@@ -11,6 +11,7 @@
 %                   (step by step in MATLAB: System/simulation)
 %
 % Utilities
+%   buildKernel   - Compile the C++ kernel (faster simulate, equilibrium, linearize)
 %   modes         - Natural frequencies and mode shapes of K, M
 %   craigBampton  - Craig-Bampton reduction
 %   meshSTL       - Mesh an STL surface with Gmsh
