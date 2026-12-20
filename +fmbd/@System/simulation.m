@@ -1,20 +1,20 @@
-function st = stepper(s, opts)
-%STEPPER Integrate the system one time step at a time.
-%   st = s.stepper() prepares a time integration that is advanced from
+function sm = simulation(s, opts)
+%SIMULATION A simulation advanced one time step at a time.
+%   sm = s.simulation() prepares a time integration that is advanced from
 %   outside, e.g. by a controller in Simulink (see fmbd.Plant). As in
-%   Simulink, each step has an output and an update phase. st has the
+%   Simulink, each step has an output and an update phase. sm has the
 %   functions:
-%     [y, yv] = st.outputs()   the outputs now, as a struct and as a vector
+%     [y, yv] = sm.outputs()   the outputs now, as a struct and as a vector
 %                              (in the order of s.OutputName)
-%     st.update(u)             hold the inputs u (order of s.InputName)
+%     sm.update(u)             hold the inputs u (order of s.InputName)
 %                              during one time step and advance
-%     x = st.state()           the state now, as one step of simulate's x
-%     t = st.time()            the time now
+%     x = sm.state()           the state now, as one step of simulate's x
+%     t = sm.time()            the time now
 %   Example, a controller loop:
-%     st = s.stepper(Initial = x0, Step = 2e-4);
+%     sm = s.simulation(Initial = x0, Step = 2e-4);
 %     for k = 1:1000
-%         [~, y] = st.outputs();
-%         st.update(myController(st.time(), y));
+%         [~, y] = sm.outputs();
+%         sm.update(myController(sm.time(), y));
 %     end
 %   Options: Step (default 1e-3), Initial (start state, e.g. from
 %   equilibrium), Input (the inputs at the start, default 0: they set the
@@ -56,7 +56,7 @@ function st = stepper(s, opts)
     [q, nu] = stateAt(s, opts.Initial);
     u = zeros(nIn, 1);
     if ~isempty(opts.Input)
-        assert(numel(opts.Input) == nIn, 'fmbd:stepper', '%d input value(s) expected (%s).', ...
+        assert(numel(opts.Input) == nIn, 'fmbd:simulation', '%d input value(s) expected (%s).', ...
                nIn, strjoin(s.InputName, ', '));
         u = opts.Input(:);
     end
@@ -65,7 +65,7 @@ function st = stepper(s, opts)
     t = opts.Time;
     started = false;
 
-    st = struct('outputs', @outputsNow, 'update', @update, 'state', @stateNow, ...
+    sm = struct('outputs', @outputsNow, 'update', @update, 'state', @stateNow, ...
                 'time', @timeNow);
 
     function [y, yv] = outputsNow()
@@ -73,7 +73,7 @@ function st = stepper(s, opts)
     end
 
     function update(uNew)
-        assert(numel(uNew) == nIn, 'fmbd:stepper', '%d input value(s) expected (%s).', ...
+        assert(numel(uNew) == nIn, 'fmbd:simulation', '%d input value(s) expected (%s).', ...
                nIn, strjoin(s.InputName, ', '));
         u = double(uNew(:));
         if ~started % the first input sets the start accelerations

@@ -10,7 +10,7 @@ function [t, y, x] = simulate(s, tspan, opts)
 %     Initial  start state, e.g. from equilibrium
 %     Rho      numerical damping, 0..1 (default 0.8; 1 = none)
 %     Tol      Newton tolerance (default 1e-8)
-%   For a controller outside MATLAB's loop (e.g. Simulink), see stepper.
+%   For a controller outside MATLAB's loop (e.g. Simulink), see simulation.
     arguments
         s
         tspan (1,2) double
@@ -27,17 +27,17 @@ function [t, y, x] = simulate(s, tspan, opts)
     h = diff(tspan)/nSteps;
     t = tspan(1) + h*(0:nSteps)';
 
-    start = @(u0) s.stepper(Step = h, Initial = opts.Initial, Input = u0, Rho = opts.Rho, ...
-                            Tol = opts.Tol, Time = tspan(1));
-    st = start([]);
-    [yk, yv] = st.outputs();
+    start = @(u0) s.simulation(Step = h, Initial = opts.Initial, Input = u0, Rho = opts.Rho, ...
+                               Tol = opts.Tol, Time = tspan(1));
+    sm = start([]);
+    [yk, yv] = sm.outputs();
     if ~isempty(opts.Input) % the first input sets the start accelerations
-        st = start(opts.Input(t(1), yk));
-        [yk, yv] = st.outputs();
+        sm = start(opts.Input(t(1), yk));
+        [yk, yv] = sm.outputs();
     end
 
     % storage: one state per step, joined at the end
-    xs = repmat(st.state(), nSteps + 1, 1);
+    xs = repmat(sm.state(), nSteps + 1, 1);
     nIn = numel(xs(1).u);
     Y = zeros(numel(yv), nSteps+1);
     Y(:,1) = yv;
@@ -45,9 +45,9 @@ function [t, y, x] = simulate(s, tspan, opts)
     for k = 1:nSteps
         u = zeros(nIn, 1);
         if ~isempty(opts.Input), u = opts.Input(t(k), yk); end
-        st.update(u);
-        [yk, yv] = st.outputs();
-        xs(k+1) = st.state();
+        sm.update(u);
+        [yk, yv] = sm.outputs();
+        xs(k+1) = sm.state();
         Y(:,k+1) = yv;
     end
     x = stateSteps(xs);

@@ -46,10 +46,10 @@ x1 = s.equilibrium();
 same model can also be driven from outside, step by step:
 
 ```matlab
-st = s.stepper(Initial = x0, Step = 1e-3);
+sm = s.simulation(Initial = x0, Step = 1e-3);
 for k = 1:1000
-    [~, y] = st.outputs();             % the outputs now (vector, order of s.OutputName)
-    st.update(myController(st.time(), y));  % hold the inputs for one step and advance
+    [~, y] = sm.outputs();                  % the outputs now (vector, order of s.OutputName)
+    sm.update(myController(sm.time(), y));  % hold the inputs for one step and advance
 end
 ```
 

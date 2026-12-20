@@ -18,12 +18,12 @@ classdef Plant < matlab.System
 %   In MATLAB, y = plant(u) returns the outputs now and then advances one
 %   step with the inputs u; x = plant.State gives the state now (one step of
 %   simulate's x, e.g. to record it for animate). For a controller loop in
-%   MATLAB, use the stepper directly, so the inputs can follow the outputs
+%   MATLAB, use System.simulation directly, so the inputs can follow the outputs
 %   of the same step (as in Simulink):
-%     st = a.stepper(Initial = x0, Step = 2e-4);
+%     sm = a.simulation(Initial = x0, Step = 2e-4);
 %     for k = 1:1000
-%         [~, y] = st.outputs();
-%         st.update(myController(st.time(), y));
+%         [~, y] = sm.outputs();
+%         sm.update(myController(sm.time(), y));
 %     end
 
     properties (Nontunable)
@@ -39,7 +39,7 @@ classdef Plant < matlab.System
     end
 
     properties (Access = private)
-        st                          % the stepper (see System.stepper)
+        sm                         % the running simulation (see System.simulation)
     end
 
     methods
@@ -48,8 +48,8 @@ classdef Plant < matlab.System
         end
 
         function x = get.State(obj)
-            assert(~isempty(obj.st), 'fmbd:Plant', 'Run the plant first.');
-            x = obj.st.state();
+            assert(~isempty(obj.sm), 'fmbd:Plant', 'Run the plant first.');
+            x = obj.sm.state();
         end
     end
 
@@ -61,19 +61,19 @@ classdef Plant < matlab.System
         function resetImpl(obj)
             initial = obj.Initial;
             if isempty(initial), initial = struct([]); end
-            obj.st = obj.Model.stepper(Step = obj.Step, Initial = initial, Rho = obj.Rho, Tol = obj.Tol);
+            obj.sm = obj.Model.simulation(Step = obj.Step, Initial = initial, Rho = obj.Rho, Tol = obj.Tol);
         end
 
         function y = outputImpl(obj, ~)
-            [~, y] = obj.st.outputs();
+            [~, y] = obj.sm.outputs();
         end
 
         function updateImpl(obj, u)
-            obj.st.update(u);
+            obj.sm.update(u);
         end
 
         function releaseImpl(obj)
-            obj.st = [];
+            obj.sm = [];
         end
 
         function validateInputsImpl(obj, u)

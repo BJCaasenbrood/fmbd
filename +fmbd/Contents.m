@@ -8,7 +8,7 @@
 %
 % Control
 %   Plant         - A System as a Simulink block (MATLAB System block)
-%                   (step by step in MATLAB: System/stepper)
+%                   (step by step in MATLAB: System/simulation)
 %
 % Utilities
 %   modes         - Natural frequencies and mode shapes of K, M

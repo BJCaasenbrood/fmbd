@@ -18,7 +18,7 @@ classdef System < handle
 %   grounded. Bodies are defined in a relaxed reference; elastic bodies start
 %   undeformed.
 %
-%   A controller outside simulate: s.stepper advances the model one step at
+%   A controller outside simulate: s.simulation advances the model one step at
 %   a time, and fmbd.Plant makes it a Simulink block.
 %
 %   Theory and notation: paper.md.
