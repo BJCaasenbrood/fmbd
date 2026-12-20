@@ -13,7 +13,7 @@ function [x, info] = equilibrium(s, opts)
         opts.MaxIter (1,1) double = 100
     end
     build(s); % ensure that the system is built
-    [q, ~] = startState(s, opts.Initial);
+    q = stateAt(s, opts.Initial);
     n = s.nv;
     nu = zeros(n, 1);
     u = inputVector(s, opts.Input);
@@ -70,6 +70,7 @@ function [x, info] = equilibrium(s, opts)
         end
 
         [q, lambda, F, G, g, r] = deal(qNew, lambdaNew, FNew, GNew, gNew, rNew);
+        q = updateTurns(s, q); % keep the twist angles continuous
         age = age + 1; % count iterations since the last tangent update
     end
     e = err(r, F); % compute the force and constraint residuals

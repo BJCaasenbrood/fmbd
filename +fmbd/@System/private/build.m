@@ -20,6 +20,8 @@ function build(s)
     % initial configuration: joints at their Position, elastic
     % transmissions unstretched, elastic bodies undeformed
     s.keepRows = [];
+    q.psiJ = zeros(1, numel(s.jointFrames)); % twist references (updateTurns)
+    q.psiR = zeros(3, numel(s.refFrames));   % per world axis
     q = initialConfiguration(s, q);
 
     % drop redundant constraints: keep the rows of G that a pivoted QR of

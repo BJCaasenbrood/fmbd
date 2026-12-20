@@ -26,12 +26,15 @@ function [coords, Jc, g, G] = evaluate(s, j, q)
     D = (rB + RB*J.b) - (rA + RA*J.a);
     JD = (JvB - RB*hat(J.b)*JwB) - (JvA - RA*hat(J.a)*JwA);
 
-    % offset in the joint frame of A, and rotation vector of B relative to A
+    % offset in the joint frame of A, and rotation of B relative to A: tilt
+    % and twist about axis 3, continuous over turns (rotationCoords)
     Rrel = J.QA'*RA'*RB*J.QB;
     d = J.QA'*RA'*D;
-    phi = logso3(Rrel);
+    psiRef = 0;
+    if isfield(q, 'psiJ'), psiRef = q.psiJ(j); end
+    [phi, Jinv] = rotationCoords(Rrel, psiRef);
     Jd = J.QA'*(hat(RA'*D)*JwA + RA'*JD);
-    Jphi = dexpInv(phi)*(J.QB'*JwB - Rrel'*J.QA'*JwA);
+    Jphi = Jinv*(J.QB'*JwB - Rrel'*J.QA'*JwA);
     coords = [d; phi];
     Jc = [Jd; Jphi];
 

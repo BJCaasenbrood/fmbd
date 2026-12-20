@@ -18,6 +18,9 @@ classdef System < handle
 %   grounded. Bodies are defined in a relaxed reference; elastic bodies start
 %   undeformed.
 %
+%   A controller outside simulate: s.stepper advances the model one step at
+%   a time, and fmbd.Plant makes it a Simulink block.
+%
 %   Theory and notation: paper.md.
 
 properties
@@ -76,29 +79,7 @@ methods
     function n = get.nDof(s),  build(s);  n = s.nv; end
 end
 
-methods
-    name = add(s, b)
-    name = couple(s, body, sel, opts)
-    ns = tie(s, master, slave, opts)
-    name = joint(s, A, B, type, opts)
-    name = transmission(s, ids, coeffs, opts)
-    fix(s, id, varargin)
-    input(s, name, id, sel, dirs)
-    output(s, name, id, sel, dirs, opts)
-    update(s)
-    pose(s, varargin)
-    [t, y, x] = simulate(s, tspan, opts)
-    E = energy(s, x)
-    [x, info] = equilibrium(s, opts)
-    lin = linearize(s, x, opts)
-    sys = statespace(s, x, opts)
-    [f, V] = modes(s, x, n, opts)
-    animateMode(s, x, v, opts)
-    h = plotMode(s, x, v, opts)
-    x = perturb(s, x, dq)
-    [Phi, X0] = modeShapes(s, body)
-    h = plot(s, x, k, opts)
-    animate(s, t, x, opts)
-end
+% The other methods are the files in this folder (add, joint, simulate, ...);
+% see methods(fmbd.System) and help fmbd.System/<method>.
 
 end

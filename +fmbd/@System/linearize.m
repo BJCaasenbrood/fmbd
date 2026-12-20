@@ -16,28 +16,21 @@ function lin = linearize(s, x, opts)
     nOut = numel(s.outSignals);
 
     % operating point: state and inputs
-    [q, nu] = startState(s, x);
+    [q, nu, u0] = stateAt(s, x);
     if any(nu)
         warning('fmbd:linearize', 'The state is moving; the model is linearised at its velocities.');
     end
-    u0 = opts.Input;
-    if isempty(u0) && ~isempty(x) && isfield(x, 'u') && ~isempty(x.u)
-        u0 = x.u(:, end);
-    end
-    u0 = inputVector(s, u0);
+    if ~isempty(opts.Input), u0 = inputVector(s, opts.Input); end
 
     % independent coordinates dq = T*z: null space of the constraints, Eq. (9.2)
     [~, G] = constraints(s, q);
-    nc = size(G, 1);
     T = null(G);
     if isempty(G), T = eye(n); end
 
     % multipliers at the operating point, from Eq. (4.6). The dynamic solve
     % also works away from equilibrium, where the accelerations are not zero.
+    [nuDot, lambda] = accelerations(s, q, nu, u0);
     [F, ~, C, M] = forces(s, q, nu, u0); % C = -dF/dnu, exact
-    sol = lsqminnorm([M, G'; G, zeros(nc)], [F; -convective(s, q, nu)]);
-    nuDot = sol(1:n);
-    lambda = sol(n+1:end);
     if ~any(nu) && norm(M*nuDot) > 1e-6*max(norm(F), 1)
         warning('fmbd:linearize', ['The state is not an equilibrium (e.g. a preloaded spring ' ...
             'without a holding input); use x = s.equilibrium(Input = u0).']);

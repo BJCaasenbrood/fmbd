@@ -2,6 +2,11 @@ function name = joint(s, A, B, type, opts)
 %JOINT Joint between two reference points.
 %   name = s.joint(A, B, type) connects B to A ('ground' for A). The free
 %   directions are joint coordinates, zero where the bodies are defined.
+%   The rotations are the twist about the joint z axis (continuous: any
+%   angle, also several turns) and the tilt about x and y (the rotation
+%   vector of the tilt, below pi), in radians. So set Axis (or Frame) along
+%   the axis the joint turns about most, e.g. Axis = [0 1 0] for a pendulum
+%   about world y.
 %   type: 'fixed' (default), 'revolute', 'prismatic', 'cylindrical',
 %   'spherical', 'planar' or 'free'.
 %   Options:

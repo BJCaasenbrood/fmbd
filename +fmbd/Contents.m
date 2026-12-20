@@ -6,6 +6,10 @@
 %   Body          - Rigid or elastic body
 %   material      - Isotropic linear-elastic material
 %
+% Control
+%   Plant         - A System as a Simulink block (MATLAB System block)
+%                   (step by step in MATLAB: System/stepper)
+%
 % Utilities
 %   modes         - Natural frequencies and mode shapes of K, M
 %   craigBampton  - Craig-Bampton reduction

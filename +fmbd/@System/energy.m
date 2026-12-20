@@ -8,8 +8,7 @@ function E = energy(s, x)
     g  = s.Gravity(:);
 
     for k = 1:nt
-        q = struct('r', x.r(:,:,k), 'R', x.R(:,:,:,k), 'e', x.e(:,k));
-        nu = x.nu(:,k); % velocities
+        [q, nu] = stateAt(s, x, k);
         
         % compute kinetic energy
         E.kinetic(k) = 0.5*nu'*massMatrix(s, q)*nu;

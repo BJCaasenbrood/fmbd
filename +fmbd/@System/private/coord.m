@@ -7,12 +7,18 @@ function [v, Jv] = coord(s, kind, idx, q)
             v = coords(free);
             Jv = Jc(free, :);
 
-        case 'ref' % displacement and rotation vector from the reference configuration
+        case 'ref' % displacement, and per world axis the twist about it (continuous over turns)
             ref = s.refFrames(idx);
             [ra, Ra, Ja, Jw] = anchorKin(s, ref.anchor, q);
-            phi = logso3(Ra);
+            psiRef = zeros(3, 1);
+            if isfield(q, 'psiR'), psiRef = q.psiR(:, idx); end
+            phi = zeros(3, 1);
+            Jphi = zeros(3, 3);
+            for k = 1:3
+                [phi(k), Jphi(k,:)] = axisTwist(Ra, k, psiRef(k));
+            end
             v = [ra + Ra*ref.s - ref.x0; phi];
-            Jv = [Ja - Ra*hat(ref.s)*Jw; dexpInv(phi)*Jw];
+            Jv = [Ja - Ra*hat(ref.s)*Jw; Jphi*Jw];
 
         otherwise % node set: mean displacement of its nodes
             set = s.nodeSets(idx);

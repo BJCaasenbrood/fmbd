@@ -1,7 +1,8 @@
 function name = transmission(s, ids, coeffs, opts)
 %TRANSMISSION Belt, gear or cable between coordinates.
 %   s.transmission(ids, c) acts on the stretch delta = sum(c_i s_i) of joint
-%   coordinates or reference-point coordinates (Dirs 1:6, absolute).
+%   coordinates or reference-point coordinates (Dirs 1:6, absolute; the
+%   angles 4:6 about world x, y, z are continuous over turns, see output).
 %   With Stiffness it is a spring (plus Damping), without it delta = 0.
 %   Example, motor angle N times the link angle:
 %     s.transmission({'motor', 'lower'}, [1/N -1], Dirs = {1, 6}, Stiffness = k)

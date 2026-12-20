@@ -447,6 +447,26 @@ rotation of frame B relative to frame A, and $\boldsymbol{\phi}$ is its rotation
 angle. Both are zero in the reference configuration. For a hinge about axis 3, for example,
 $\boldsymbol{\phi} = [0; 0; \theta]$ with $\theta$ the hinge angle.
 
+**Turns beyond $\pi$.** A rotation vector covers angles up to $\pi$ only, so a hinge that turns
+further would jump by $2\pi$. The code therefore splits the rotation into a tilt $\mathbf{S}$ about an
+axis in the 1-2 plane and a twist $\psi$ about axis 3,
+$$\mathbf{R}_{\mathrm{rel}} = \mathbf{S}\,\mathbf{R}_3(\psi), \qquad
+\psi = \operatorname{atan2}(R_{21} - R_{12},\, R_{11} + R_{22}) + 2\pi k,$$
+and uses $\boldsymbol{\phi} = [s_1; s_2; \psi]$ with $[s_1; s_2; 0] = \log \mathbf{S}$. The integer $k$ picks the
+branch nearest the twist of the previous step, so $\psi$ is continuous over any number of turns.
+For a turn about axis 3 alone, and to first order for small angles, this equals the rotation vector.
+Its rate follows from $\boldsymbol{\omega} = \mathbf{R}_3^\top(\psi)\,\mathbf{T}(\mathbf{s})\,[\dot s_1; \dot s_2; 0] + [0; 0; \dot\psi]$,
+with $\mathbf{T}$ the right Jacobian (1.3) of the tilt. The twist axis of a joint is its axis 3, so
+the joint frame (`Axis`, `Frame`) is chosen along the axis it turns about most; a pendulum about
+the world $y$ axis, for example, has `Axis = [0 1 0]`.
+
+The rotation of a reference point (Section 5.3) has no such frame. Its coordinate $k$ is the twist
+about the world axis $k$ alone, $\psi_k = \operatorname{atan2}(R_{ji} - R_{ij},\, R_{ii} + R_{jj}) + 2\pi n_k$ with
+$(i, j, k)$ cyclic, again continuous over turns, and $\dot\psi_k$ follows from $\dot{\mathbf{R}} = \mathbf{R}\hat{\boldsymbol{\omega}}$.
+A body that turns about one world axis thus has a continuous angle about that axis, as a belt on
+an arm link or a pendulum angle needs. The coordinates about the other axes stay meaningful while
+those rotations are small.
+
 **Their rates.** We also need $\dot {\mathbf{d}} = \mathbf{J}_d\,\boldsymbol{\nu}$ and $\dot{\boldsymbol{\phi}} = \mathbf{J}_\phi\,\boldsymbol{\nu}$. A joint point moves
 with its anchor, $\dot {\mathbf{p}}_X = \dot {\mathbf{r}}_X + \mathbf{R}_X(\boldsymbol{\omega}_X\times \mathbf{x})$, so with (5.1) it has the Jacobian
 $\mathbf{J}_{v,X} - \mathbf{R}_X\hat {\mathbf{x}} \mathbf{J}_{\omega,X}$. For $\mathbf{d}$, both the offset $\mathbf{D} = \mathbf{p}_B - \mathbf{p}_A$ and the axes of A
@@ -516,8 +536,8 @@ $$\delta = \sum_i c_i s_i, \qquad \dot\delta = \sum_i c_i \mathbf{J}_{s_i}\,\bol
 
 A belt between a motor and a link with ratio $N$, for example, has
 $\delta = \theta_{\mathrm{motor}}/N - \theta_{\mathrm{link}}$. The $s_i$ are joint coordinates
-(5.2) or anchor coordinates: the displacement and the rotation vector $\log \mathbf{R}_a$ of a reference
-point, measured from the reference configuration. A rigid transmission is the constraint
+(5.2) or anchor coordinates: the displacement and the twists about the world axes (Section 5.2) of
+a reference point, measured from the reference configuration. A rigid transmission is the constraint
 $\delta = 0$, with $\sum_i c_i \mathbf{J}_{s_i}$ as its row of $\mathbf{G}$. An elastic one is a spring on $\delta$
 (Section 6) and adds no constraint.
 
@@ -761,8 +781,8 @@ and the floating frame assumes that the deformation relative to the frame stays 
 deformations call for a geometrically nonlinear description. The reduced basis captures the
 dynamics up to the highest kept fixed-interface frequency, and the static response only to the
 interface motion and to the loads whose shapes were added. Springs on the rotation of spherical
-joints act on the components of the rotation vector, which deviates from springs on Cardan
-angles when such a joint turns far about one axis.
+joints act on the tilt and twist coordinates of Section 5.2; the twist is continuous over turns
+about axis 3, while turns about axes 1 or 2 are limited to a tilt below $\pi$.
 
 ## References
 

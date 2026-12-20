@@ -35,7 +35,38 @@ s.animate(t, x, Scale = 100); % deformation magnified
 x0 = s.equilibrium();
 [f, V] = s.modes(x0); % s.plotMode(x0, V(:,k)) shows mode k
 sys = s.statespace(x0, Modes = 20, Format = "ss"); % needs the Control System Toolbox
+
+% another pose: set joint positions (rad; twist about the joint axis: any angle), then solve again
+s.pose('shoulder', 0.8);
+x1 = s.equilibrium();
 ```
+
+## Controllers and Simulink
+`simulate` calls `Input = @(t, y) ...` once per time step, with the outputs of the step before. The
+same model can also be driven from outside, step by step:
+
+```matlab
+st = s.stepper(Initial = x0, Step = 1e-3);
+for k = 1:1000
+    [~, y] = st.outputs();             % the outputs now (vector, order of s.OutputName)
+    st.update(myController(st.time(), y));  % hold the inputs for one step and advance
+end
+```
+
+In Simulink, the model is a block: add a *MATLAB System* block with System object `fmbd.Plant`, set
+*Simulate using* to *Interpreted execution*, and set its parameters `Model = s`, `Initial = x0` and
+`Step`. Its input is the inputs (order of `s.InputName`) and its output the outputs (order of
+`s.OutputName`). The block is discrete with sample time `Step`, and holds each input for one step
+(no direct feedthrough, so no algebraic loops), as `simulate` does. Controllers, filters and
+trajectories are then built in Simulink, continuous or at the sample rate of the real controller.
+
+For linear control design, `s.statespace(x0, Format = "ss")` gives a model for Simulink's *LTI
+System* block.
+
+Feedback is applied one step late, as by a sampled controller. A stiff feedback (a large
+derivative gain on a light motor) therefore needs a small `Step`: roughly `Step < 2*J/KD`, with `J`
+the inertia the motor feels at high frequency. A real controller sampled at that rate has the same
+limit.
 
 ## Installing Gmsh
 fmbd calls the Gmsh executable (version 4). It uses `$GMSH` if that is set, and otherwise `gmsh`

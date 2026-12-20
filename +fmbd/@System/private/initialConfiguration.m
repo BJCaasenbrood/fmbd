@@ -67,6 +67,7 @@ function q = initialConfiguration(s, q)
             dq = zeros(s.nv, 1);
             dq(frames) = step;
             q = retract(s, q, dq);
+            q = updateTurns(s, q); % keep the twist angles continuous
         end
     end
     assert(isempty(g) || max(abs(g)) < 1e-9, 'fmbd:System', ['The initial configuration ' ...
