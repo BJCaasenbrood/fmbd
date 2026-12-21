@@ -4,10 +4,18 @@ function [x, info] = equilibrium(s, opts)
 %   springs and constant inputs. Free mechanisms keep their position. x
 %   can be used for simulate, linearize, statespace and modes; info has
 %   the fields converged, iterations, force and constraint.
-%   Options: Input, Initial, Tol (default 1e-10), MaxIter (default 100).
+%   Options: Input, Initial, Tol (default 1e-10), MaxIter (default 100),
+%   Hold.
+%   Hold = ["shoulder", "elbow"] holds those joints where they start (their
+%   pose) with the inputs, which become unknowns: x.u are then the holding
+%   inputs, e.g. the motor torques that keep an arm in place against
+%   gravity. One joint per input; the held coordinate is the last free one
+%   of each joint (the twist about its z axis for revolute and spherical
+%   joints). The other coordinates (tilt, belts, modes) settle as usual.
     arguments
         s
         opts.Input double = []
+        opts.Hold string = string.empty
         opts.Initial struct = struct([])
         opts.Tol (1,1) double {mustBePositive} = 1e-10
         opts.MaxIter (1,1) double = 100
@@ -18,9 +26,25 @@ function [x, info] = equilibrium(s, opts)
     nu = zeros(n, 1);
     u = inputVector(s, opts.Input);
     L = max([1; abs(q.r(:))]); % model size, for the constraint tolerance
-    F = forces(s, q, nu, u, false);  [g, G] = constraints(s, q);
-    lambda = lsqminnorm(G', F);
-    r = [F - G'*lambda; g]; % force balance, constraints
+
+    % held joint coordinates: [joint, coordinate, value at the start]
+    hold = zeros(0, 3);
+    for name = opts.Hold(:)'
+        [kind, j] = lookup(s, char(name), true);
+        assert(strcmp(kind, 'joint'), 'fmbd:equilibrium', 'Hold: %s is not a joint.', name);
+        c = coord(s, 'joint', j, q);
+        k = nnz(s.Joints(j).free);
+        assert(k > 0, 'fmbd:equilibrium', 'Hold: joint %s has no free coordinate.', name);
+        hold(end+1, :) = [j, k, c(k)]; %#ok<AGROW>
+    end
+    nIn = numel(u);
+    assert(isempty(hold) || size(hold, 1) == nIn, 'fmbd:equilibrium', ...
+           'Hold needs one joint per input: %d joint(s), %d input(s) (%s).', ...
+           size(hold, 1), nIn, strjoin(s.InputName, ', '));
+
+    [F, g, G] = balance(s, q, nu, u, hold);
+    lambda = lsqminnorm(G(1:end-size(hold, 1), :)', F);
+    r = [F - G(1:end-size(hold, 1), :)'*lambda; g]; % force balance, constraints
     err = @(r, F) [norm(r(1:n))/max(norm(F), 1), max(abs([r(n+1:end); 0]))/L];
     merit = @(e) e(1) + e(2);
 
@@ -51,25 +75,37 @@ function [x, info] = equilibrium(s, opts)
             Kt = frameStiffness(s, q, u, lambda);  age = 0;
         end
 
-        % Newton step split by the constraints, Eq. (8.2): correct them, then
-        % balance the forces in the directions they allow (null space of G)
         r1 = r(1:n);
-        dc = -lsqminnorm(G, g);
-        N  = null(G);  if isempty(G), N = eye(n); end
-        z  = lsqminnorm(N'*Kt*N, N'*(r1 - Kt*dc)); % free mechanisms stay
-        dq = dc + N*z;
-        dLambda = lsqminnorm(G', r1 - Kt*dq);
+        du = zeros(nIn, 1);
+        if isempty(hold)
+            % Newton step split by the constraints, Eq. (8.2): correct them, then
+            % balance the forces in the directions they allow (null space of G)
+            dc = -lsqminnorm(G, g);
+            N  = null(G);  if isempty(G), N = eye(n); end
+            z  = lsqminnorm(N'*Kt*N, N'*(r1 - Kt*dc)); % free mechanisms stay
+            dq = dc + N*z;
+            dLambda = lsqminnorm(G', r1 - Kt*dq);
+        else
+            % the inputs as unknowns, held by the held coordinates: F + B*du
+            % balances the constraint forces, and [G; H]*dq = -[g; h]
+            nc = numel(lambda);
+            A = [G(1:nc, :)', -inputMatrix(s, q)];
+            sol = lsqminnorm([Kt, A; G, zeros(size(G, 1), nc + nIn)], [r1; -g]);
+            dq = sol(1:n);
+            dLambda = sol(n+1:n+nc);
+            du = sol(n+nc+1:end);
+        end
         a = 1;  m0 = merit(e);
 
         for ls = 1:6 % backtracking line search
-            qNew = retract(s, q, a*dq);  lambdaNew = lambda + a*dLambda;
-            FNew = forces(s, qNew, nu, u, false);  [gNew, GNew] = constraints(s, qNew);
-            rNew = [FNew - GNew'*lambdaNew; gNew];
+            qNew = retract(s, q, a*dq);  lambdaNew = lambda + a*dLambda;  uNew = u + a*du;
+            [FNew, gNew, GNew] = balance(s, qNew, nu, uNew, hold);
+            rNew = [FNew - GNew(1:end-size(hold, 1), :)'*lambdaNew; gNew];
             if merit(err(rNew, FNew)) < m0 || ls == 6, break, end
             a = a/2;
         end
 
-        [q, lambda, F, G, g, r] = deal(qNew, lambdaNew, FNew, GNew, gNew, rNew);
+        [q, lambda, u, F, G, g, r] = deal(qNew, lambdaNew, uNew, FNew, GNew, gNew, rNew);
         q = updateTurns(s, q); % keep the twist angles continuous
         age = age + 1; % count iterations since the last tangent update
     end
@@ -85,6 +121,17 @@ function [x, info] = equilibrium(s, opts)
 
     % return the state at equilibrium
     x = state(s, q, nu, u);
+end
+
+function [F, g, G] = balance(s, q, nu, u, hold)
+% Forces, and the constraints followed by the held coordinates (h = 0).
+    F = forces(s, q, nu, u, false);
+    [g, G] = constraints(s, q);
+    for i = 1:size(hold, 1)
+        [c, Jc] = coord(s, 'joint', hold(i,1), q);
+        g = [g; c(hold(i,2)) - hold(i,3)]; %#ok<AGROW>
+        G = [G; Jc(hold(i,2), :)]; %#ok<AGROW>
+    end
 end
 
 function K = frameStiffness(s, q, u, lambda)

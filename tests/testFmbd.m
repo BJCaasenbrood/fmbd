@@ -225,6 +225,18 @@ for built = [false true]
 end
 check('Linearised with holding torques (x.u) == relaxed at that pose', f1, f2, 1e-9);
 
+% equilibrium(Hold): the input that holds a pendulum at its pose is the
+% gravity torque m g L cos(th), and with it the pendulum stays at rest
+s = fmbd.System(Gravity = [0 0 -g]);
+s.add(fmbd.Body.pointMass(1, [0.3 0 0], 1e-3*eye(3), Name = 'p'));
+s.joint('ground', 'p', 'revolute', Point = [0 0 0], Axis = [0 1 0], Name = 'h');
+s.input('tau', 'h');  s.output('th', 'h');
+s.pose('h', 0.4);
+x0 = s.equilibrium(Hold = "h");
+[~, y] = s.simulate([0 0.2], Initial = x0, Input = @(t, y) x0.u, Feedback = "off");
+check('equilibrium(Hold): holding torque == m g L cos(th), stays at the pose', ...
+      [abs(x0.u), y.th(end)], [g*0.3*cos(0.4), 0.4], 1e-9);
+
 % linearisation: gravity stiffness of a hanging and an inverted pendulum
 label = {'hanging pendulum: f = sqrt(m g l/J)', 'inverted pendulum: f = -sqrt(m g l/J)'};
 for sg = [-1 1]                                          % centre of mass below/above the hinge

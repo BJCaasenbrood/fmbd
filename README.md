@@ -45,6 +45,8 @@ sys = s.statespace(x0, Modes = 20, Format = "ss"); % needs the Control System To
 % another pose: set joint positions (rad; twist about the joint axis: any angle), then solve again
 s.pose('shoulder', 0.8);
 x1 = s.equilibrium();
+% an arm that gravity would move (e.g. free about its joint axes): hold the pose with the inputs
+x2 = s.equilibrium(Hold = "shoulder");   % x2.u = the holding torque
 ```
 
 ## Controllers and Simulink
