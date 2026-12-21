@@ -95,6 +95,12 @@ ctrl = @(t, y) 200*(0.5 - y.th) - 40*y.w + 3*sign(y.w);
 [t2, y2] = s.simulate([0 1], Step = 1e-2, Input = ctrl);
 check('Feedback off: stiff PD unstable at h = 1e-2', max(abs(y1.th)) > 5, true, 0);
 check('Feedback auto: stiff PD at h = 1e-2 == h = 1e-4', y2.th, interp1(tr, yr.th, t2), 1e-2);
+% a moving reference: Input at the end of the step, where the fed-back
+% outputs are (at the start, the reference would lag a step: error 2.6e-2)
+ctrl = @(t, y) 200*(0.5*sin(5*t) - y.th) + 40*(2.5*cos(5*t) - y.w);
+[tr, yr] = s.simulate([0 1], Step = 1e-4, Input = ctrl, Feedback = "off");
+[t2, y2] = s.simulate([0 1], Step = 1e-2, Input = ctrl);
+check('Feedback auto: moving reference at h = 1e-2 == h = 1e-4', y2.th, interp1(tr, yr.th, t2), 6e-3);
 if exist(fullfile(fileparts(which('fmbd.System')), 'private', ['fmbdKernel.' mexext]), 'file')
     engine = s.Engine;
     s.Engine = "cpp";     [~, yc] = s.simulate([0 1], Step = 1e-2, Input = ctrl);

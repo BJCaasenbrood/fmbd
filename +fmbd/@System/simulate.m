@@ -43,9 +43,11 @@ function [t, y, x] = simulate(s, tspan, opts)
                                   Tol = opts.Tol, Time = tspan(1), Feedback = D);
     sm = start([], []);
     [yk, yv] = sm.outputs();
+    implicit = false;
     if ~isempty(opts.Input) % the first input sets the start accelerations
         D = [];
         if opts.Feedback == "auto", D = feedbackGains(s, opts.Input, t(1), yk); end
+        implicit = any(D, 'all');
         sm = start(opts.Input(t(1), yk), D);
         [yk, yv] = sm.outputs();
     end
@@ -58,7 +60,9 @@ function [t, y, x] = simulate(s, tspan, opts)
 
     for k = 1:nSteps
         u = zeros(nIn, 1);
-        if ~isempty(opts.Input), u = opts.Input(t(k), yk); end
+        % with implicit feedback the inputs act at the end of the step, on the
+        % outputs there: time-dependent references must be from then too
+        if ~isempty(opts.Input), u = opts.Input(t(k + implicit), yk); end
         sm.update(u);
         [yk, yv] = sm.outputs();
         xs(k+1) = sm.state();

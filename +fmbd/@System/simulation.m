@@ -26,7 +26,9 @@ function sm = simulation(s, opts)
 %   linear part of the controller acts on the outputs at the end of the
 %   step, inside the implicit solve, as a spring and damper. Without it,
 %   feedback acts one step late, as by a sampled controller. Columns of
-%   acceleration outputs are ignored. simulate finds D itself.
+%   acceleration outputs are ignored. simulate finds D itself. With
+%   Feedback, evaluate time-dependent references at the end of the step,
+%   sm.time() + Step, where the fed-back outputs are taken.
     arguments
         s
         opts.Step (1,1) double {mustBePositive} = 1e-3
