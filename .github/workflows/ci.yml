@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write # to publish the coverage badge on the badges branch
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -50,9 +53,21 @@ jobs:
         with:
           command: addpath(pwd); results = runtests('tests/FmbdTest.m'); assertSuccess(results);
 
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v5
-        with:
-          files: coverage.xml
-          token: ${{ secrets.CODECOV_TOKEN }}
-          fail_ci_if_error: false
+      # coverage badge without an external service: the line coverage goes
+      # into badges/coverage.json on the branch badges, which the README
+      # badge reads through shields.io
+      - name: Coverage summary and badge
+        run: |
+          rate=$(grep -o 'line-rate="[0-9.]*"' coverage.xml | head -1 | grep -o '[0-9.]*')
+          pct=$(python3 -c "print(round(100*$rate))")
+          color=$(python3 -c "p = $pct; print('brightgreen' if p >= 90 else 'green' if p >= 80 else 'yellowgreen' if p >= 70 else 'yellow' if p >= 60 else 'orange')")
+          echo "Line coverage of the fmbd package: **$pct%**" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            mkdir badge && cd badge
+            printf '{"schemaVersion": 1, "label": "coverage", "message": "%s%%", "color": "%s"}\n' "$pct" "$color" > coverage.json
+            git init -q -b badges
+            git add coverage.json
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+                commit -q -m "Coverage: $pct%"
+            git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" badges
+          fi

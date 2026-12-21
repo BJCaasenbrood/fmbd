@@ -1,7 +1,7 @@
 # fmbd — Flexible Multi-Body Dynamics in MATLAB
 
 [![CI](https://github.com/BJCaasenbrood/fmbd/actions/workflows/ci.yml/badge.svg)](https://github.com/BJCaasenbrood/fmbd/actions/workflows/ci.yml)
-[![codecov](https://codecov.io/gh/BJCaasenbrood/fmbd/branch/main/graph/badge.svg)](https://codecov.io/gh/BJCaasenbrood/fmbd)
+[![coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/BJCaasenbrood/fmbd/badges/coverage.json)](https://github.com/BJCaasenbrood/fmbd/actions/workflows/ci.yml)
 [![MATLAB](https://img.shields.io/badge/MATLAB-R2022a%2B-orange.svg)](https://www.mathworks.com/products/matlab.html)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Open in MATLAB Online](https://www.mathworks.com/images/responsive/global/open-in-matlab-online.svg)](https://matlab.mathworks.com/open/github/v1?repo=BJCaasenbrood/fmbd)
