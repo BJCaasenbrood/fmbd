@@ -27,7 +27,7 @@ jobs:
       - name: Build the C++ kernel
         uses: matlab-actions/run-command@v2
         with:
-          command: addpath(pwd); fmbd.buildKernel
+          command: addpath(pwd); fmbd.buildKernel("compile")
 
       # MATLAB engine, so the coverage is of the MATLAB code; the test that
       # compares the engines still runs the C++ kernel
@@ -71,3 +71,48 @@ jobs:
                 commit -q -m "Coverage: $pct%"
             git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" badges
           fi
+
+  # prebuilt kernels for users without a C++ compiler: fmbd.buildKernel
+  # downloads them from the release "kernel", which every push to main updates
+  kernel:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: matlab-actions/setup-matlab@v2
+        with:
+          release: R2024a
+      - name: Build the C++ kernel
+        uses: matlab-actions/run-command@v2
+        with:
+          command: addpath(pwd); fmbd.buildKernel("compile")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel-${{ matrix.os }}
+          path: +fmbd/@System/private/fmbdKernel.mex*
+
+  release:
+    needs: kernel
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: kernels
+          merge-multiple: true
+      - name: Update the release "kernel"
+        run: |
+          ls -l kernels
+          notes="Prebuilt C++ kernels (MATLAB R2024a) from ${GITHUB_SHA::7}. fmbd.buildKernel downloads the one for your platform when no C++ compiler is set up; or copy it into +fmbd/@System/private."
+          if ! gh release view kernel --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create kernel --repo "$GITHUB_REPOSITORY" --title "C++ kernel (prebuilt)" \
+               --notes "$notes" --prerelease --target "$GITHUB_SHA"
+          fi
+          gh release edit kernel --repo "$GITHUB_REPOSITORY" --notes "$notes"
+          gh release upload kernel kernels/fmbdKernel.mex* --repo "$GITHUB_REPOSITORY" --clobber

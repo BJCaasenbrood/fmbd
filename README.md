@@ -75,19 +75,22 @@ the inertia the motor feels at high frequency. A real controller sampled at that
 limit.
 
 ## Speed: the C++ kernel
-The forces, constraints and outputs that `simulate`, `equilibrium` and `linearize` evaluate in
-every step can run in C++. Build the kernel once with a C++ compiler set up for MATLAB
-(`mex -setup C++`: gcc on Linux, Xcode on macOS, MinGW-w64 from the Add-On Explorer or Visual
-Studio on Windows):
+The time step of `simulate`, and the forces and constraints of `equilibrium` and `linearize`, can
+run in C++. Get the kernel once:
 
 ```matlab
 fmbd.buildKernel
 ```
 
+With a C++ compiler set up for MATLAB (`mex -setup C++`: gcc on Linux, Xcode on macOS, MinGW-w64
+from the Add-On Explorer or Visual Studio on Windows) this compiles `+fmbd/src/fmbdKernel.cpp`.
+Without one, it downloads the prebuilt kernel for your platform from the
+[`kernel` release](https://github.com/BJCaasenbrood/fmbd/releases/tag/kernel) (built by CI with
+MATLAB R2024a for Windows, macOS and Linux). `fmbd.buildKernel("compile")` or `"download"` chooses.
+
 Systems then use it automatically (`s.Engine = "auto"`), with the same results as the MATLAB code;
-a simulation of tutorial 1 runs about 3.5 times faster. `s.Engine = "matlab"` or `"cpp"` chooses
-one. The kernel (`+fmbd/src/fmbdKernel.cpp`) is a port of the MATLAB functions, which remain the
-reference; rebuild it after updating fmbd.
+tutorial 1 simulates about 13 times faster. `s.Engine = "matlab"` or `"cpp"` chooses one. The
+MATLAB functions remain the reference; get the kernel again after updating fmbd.
 
 ## Installing Gmsh
 fmbd calls the Gmsh executable (version 4). It uses `$GMSH` if that is set, and otherwise `gmsh`
