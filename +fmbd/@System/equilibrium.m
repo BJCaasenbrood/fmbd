@@ -75,26 +75,32 @@ function [x, info] = equilibrium(s, opts)
             Kt = frameStiffness(s, q, u, lambda);  age = 0;
         end
 
+        % Newton step split by the constraints, Eq. (8.2): correct them, then
+        % balance the forces in the directions they allow (null space of G)
         r1 = r(1:n);
+        nc = numel(lambda);
+        Gj = G(1:nc, :);  % the joint constraints; held coordinates below them
+        dc = -lsqminnorm(Gj, g(1:nc));
+        N  = null(Gj);  if isempty(Gj), N = eye(n); end
+        Kr = N'*Kt*N;
         du = zeros(nIn, 1);
         if isempty(hold)
-            % Newton step split by the constraints, Eq. (8.2): correct them, then
-            % balance the forces in the directions they allow (null space of G)
-            dc = -lsqminnorm(G, g);
-            N  = null(G);  if isempty(G), N = eye(n); end
-            z  = lsqminnorm(N'*Kt*N, N'*(r1 - Kt*dc)); % free mechanisms stay
-            dq = dc + N*z;
-            dLambda = lsqminnorm(G', r1 - Kt*dq);
+            z = lsqminnorm(Kr, N'*(r1 - Kt*dc)); % free mechanisms stay
         else
-            % the inputs as unknowns, held by the held coordinates: F + B*du
-            % balances the constraint forces, and [G; H]*dq = -[g; h]
-            nc = numel(lambda);
-            A = [G(1:nc, :)', -inputMatrix(s, q)];
-            sol = lsqminnorm([Kt, A; G, zeros(size(G, 1), nc + nIn)], [r1; -g]);
-            dq = sol(1:n);
-            dLambda = sol(n+1:n+nc);
-            du = sol(n+nc+1:end);
+            % the inputs as unknowns: Kr*z - Br*du balances the forces and
+            % H*dq = -h holds the coordinates. The hold rows are scaled to
+            % the stiffness, or lsqminnorm drops them as round-off.
+            B = inputMatrix(s, q);
+            H = G(nc+1:end, :);
+            sc = max(norm(Kr, 1), 1);
+            sol = lsqminnorm([Kr, -sc*(N'*B); sc*(H*N), zeros(nIn)], ...
+                             [N'*(r1 - Kt*dc); -sc*(g(nc+1:end) + H*dc)]);
+            z = sol(1:end-nIn);
+            du = sc*sol(end-nIn+1:end);
         end
+        dq = dc + N*z;
+        dLambda = lsqminnorm(Gj', r1 - Kt*dq);
+        if ~isempty(hold), dLambda = lsqminnorm(Gj', r1 - Kt*dq + B*du); end
         a = 1;  m0 = merit(e);
 
         for ls = 1:6 % backtracking line search
