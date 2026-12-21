@@ -90,6 +90,21 @@ jobs:
         uses: matlab-actions/run-command@v2
         with:
           command: addpath(pwd); fmbd.buildKernel("compile")
+      # run the tests with the Windows binary that goes into the release
+      - name: Install Gmsh (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://gmsh.info/bin/Windows/gmsh-4.13.1-Windows64.zip -OutFile gmsh.zip
+          Expand-Archive gmsh.zip -DestinationPath $env:RUNNER_TEMP
+          "GMSH=$env:RUNNER_TEMP\gmsh-4.13.1-Windows64\gmsh.exe" >> $env:GITHUB_ENV
+      - name: Tests (C++ engine, Windows)
+        if: runner.os == 'Windows'
+        uses: matlab-actions/run-command@v2
+        env:
+          FMBD_ENGINE: cpp
+        with:
+          command: addpath(pwd); results = runtests('tests/FmbdTest.m'); assertSuccess(results);
       - uses: actions/upload-artifact@v4
         with:
           name: kernel-${{ matrix.os }}
