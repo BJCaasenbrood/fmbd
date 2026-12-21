@@ -61,17 +61,5 @@ function [F, Kt, Ct, M] = forces(s, q, nu, u, tangents)
     end
 
     % inputs
-    for i = 1:numel(s.inSignals)
-        sig = s.inSignals(i);
-        isMoment = strcmp(sig.kind, 'ref') && sig.dir > 3;
-        if isMoment % moment in world axes on a reference point
-            [~, Ra, ~, Jw] = anchorKin(s, s.refFrames(sig.idx).anchor, q);
-            mu = zeros(3, 1);
-            mu(sig.dir - 3) = u(i);
-            F = F + Jw'*(Ra'*mu);
-        else % force or torque on a joint coordinate, point or node set
-            [~, Ju] = coord(s, sig.kind, sig.idx, q);
-            F = F + Ju(sig.dir, :)'*u(i);
-        end
-    end
+    if ~isempty(s.inSignals), F = F + inputMatrix(s, q)*u; end
 end

@@ -75,14 +75,33 @@ Yp = zeros(numel(ts), 2);
 for k = 1:numel(ts), Yp(k,:) = plant(uOpen(ts(k)))'; end
 check('fmbd.Plant (open loop) == simulate', Yp, [ys.th ys.w], 1e-12);
 ctrl = @(y) 2*(0.3 - y(1)) - 0.2*y(2);
-[ts, ys] = s.simulate([0 0.2], Step = 1e-3, Input = @(t, y) ctrl([y.th; y.w]));
-sm = s.simulation(Step = 1e-3);
-Yc = zeros(numel(ts), 2);
-for k = 1:numel(ts) % as Simulink calls the block: output, controller, update
-    [~, yv] = sm.outputs();  Yc(k,:) = yv';
-    sm.update(ctrl(yv));
+for fb = ["off", "auto"] % auto: simulate finds D = du/dy = [-2 -0.2]
+    [ts, ys] = s.simulate([0 0.2], Step = 1e-3, Input = @(t, y) ctrl([y.th; y.w]), Feedback = fb);
+    sm = s.simulation(Step = 1e-3, Feedback = [-2 -0.2]*(fb == "auto"));
+    Yc = zeros(numel(ts), 2);
+    for k = 1:numel(ts) % as Simulink calls the block: output, controller, update
+        [~, yv] = sm.outputs();  Yc(k,:) = yv';
+        sm.update(ctrl(yv));
+    end
+    check(sprintf('simulation (closed loop, Feedback %s) == simulate', fb), Yc, [ys.th ys.w], 1e-9);
 end
-check('simulation (closed loop) == simulate', Yc, [ys.th ys.w], 1e-12);
+
+% implicit feedback: a stiff PD with friction compensation, unstable one
+% step late at h = 1e-2 (h > 2 J/KD), is stable and accurate when simulate
+% finds its gains, with either engine
+ctrl = @(t, y) 200*(0.5 - y.th) - 40*y.w + 3*sign(y.w);
+[tr, yr] = s.simulate([0 1], Step = 1e-4, Input = ctrl, Feedback = "off");
+[~, y1] = s.simulate([0 1], Step = 1e-2, Input = ctrl, Feedback = "off");
+[t2, y2] = s.simulate([0 1], Step = 1e-2, Input = ctrl);
+check('Feedback off: stiff PD unstable at h = 1e-2', max(abs(y1.th)) > 5, true, 0);
+check('Feedback auto: stiff PD at h = 1e-2 == h = 1e-4', y2.th, interp1(tr, yr.th, t2), 1e-2);
+if exist(fullfile(fileparts(which('fmbd.System')), 'private', ['fmbdKernel.' mexext]), 'file')
+    engine = s.Engine;
+    s.Engine = "cpp";     [~, yc] = s.simulate([0 1], Step = 1e-2, Input = ctrl);
+    s.Engine = "matlab";  [~, ym] = s.simulate([0 1], Step = 1e-2, Input = ctrl);
+    s.Engine = engine;
+    check('Feedback auto: C++ kernel == MATLAB', [yc.th yc.w], [ym.th ym.w], 1e-10);
+end
 
 % free fall along a prismatic joint
 s = fmbd.System(Gravity = [1 2 -g]);

@@ -69,10 +69,14 @@ trajectories are then built in Simulink, continuous or at the sample rate of the
 For linear control design, `s.statespace(x0, Format = "ss")` gives a model for Simulink's *LTI
 System* block.
 
-Feedback is applied one step late, as by a sampled controller. A stiff feedback (a large
-derivative gain on a light motor) therefore needs a small `Step`: roughly `Step < 2*J/KD`, with `J`
-the inertia the motor feels at high frequency. A real controller sampled at that rate has the same
-limit.
+`simulate` probes `Input` once at the start for its gains on the position and velocity outputs,
+and applies that linear part without delay, inside the implicit step, like a spring and damper. A
+stiff controller then doesn't limit `Step`, while `Input` remains any function, called once per
+step. The probe calls `Input` a few times at the start time, so use `t` (not a call counter) for
+references. `Feedback = "off"` applies all feedback one step late, as a sampled controller does; a
+stiff feedback (a large derivative gain on a light motor) then needs roughly `Step < 2*J/KD`, with
+`J` the inertia the motor feels at high frequency. `simulation(Feedback = D)` takes the gains
+`D = du/dy` directly; the Simulink block applies feedback one step late.
 
 ## Speed: the C++ kernel
 The time step of `simulate`, and the forces and constraints of `equilibrium` and `linearize`, can

@@ -20,7 +20,13 @@ function sm = simulation(s, opts)
 %   equilibrium), Input (the inputs at the start, default 0: they set the
 %   start accelerations, so only acceleration outputs at the start depend
 %   on them), Rho (numerical damping, default 0.8), Tol (Newton
-%   tolerance, default 1e-8), Time (start time, default 0).
+%   tolerance, default 1e-8), Time (start time, default 0), Feedback (gain
+%   matrix D = du/dy, inputs x outputs, default none: see below).
+%   With Feedback, the inputs during a step are u + D*(y(t+h) - y(t)): the
+%   linear part of the controller acts on the outputs at the end of the
+%   step, inside the implicit solve, as a spring and damper. Without it,
+%   feedback acts one step late, as by a sampled controller. Columns of
+%   acceleration outputs are ignored. simulate finds D itself.
     arguments
         s
         opts.Step (1,1) double {mustBePositive} = 1e-3
@@ -29,6 +35,7 @@ function sm = simulation(s, opts)
         opts.Initial struct = struct([])
         opts.Input double = []
         opts.Time (1,1) double = 0
+        opts.Feedback double = []
     end
     build(s);
     nIn = numel(s.inSignals);
@@ -56,6 +63,23 @@ function sm = simulation(s, opts)
     yTemplate = cell2struct(num2cell(zeros(nOut, 1)), outNames, 1);
     if nOut == 0, yTemplate = struct(); end
     yNow = []; % the outputs of the current state, once known
+
+    % implicit feedback: per output, fed back as position or as velocity
+    D = opts.Feedback;
+    if ~isempty(D)
+        assert(isequal(size(D), [nIn, nOut]), 'fmbd:simulation', ...
+               'Feedback must be %d x %d (inputs x outputs).', nIn, nOut);
+        types = {s.outSignals.type};
+        D(:, strcmp(types, 'acceleration')) = 0;
+        if ~any(D, 'all'), D = []; end
+    end
+    if ~isempty(D)
+        fed = any(D, 1)';
+        P.D = D;
+        P.fed = fed;
+        P.isPos = fed & strcmp(types, 'displacement')';
+        P.isVel = fed & strcmp(types, 'velocity')';
+    end
 
     % start: accelerations and multipliers that satisfy Eq. (4.6)
     [q, nu] = stateAt(s, opts.Initial);
@@ -91,17 +115,26 @@ function sm = simulation(s, opts)
             [nuDot, lambda] = accelerations(s, q, nu, u);
             a = nuDot;
         end
+        y0 = [];
+        if ~isempty(D) % the outputs at the start of the step
+            if isempty(yNow), [~, yNow] = outputs(s, q, nu, nuDot, outNames, outFirst); end
+            y0 = yNow;
+        end
         if ~isempty(s.kernel) % the whole step in the C++ kernel (same results)
             [q, nu, nuDot, a, lambda, info, yNow] = fmbdKernel('step', s.kernel, q, nu, nuDot, a, ...
-                                                               lambda, u, kernelParams);
+                                                               lambda, u, kernelParams, D, y0);
             if info(1) == P.maxIter && info(2) > 1e3*P.tol
                 warning('fmbd:simulate', 'Newton did not converge at t = %g s; try a smaller Step.', t + h);
             end
         else
             % the step itself is a local function: shared (nested) variables
             % are slow to access in MATLAB's inner loops
-            [q, nu, nuDot, a, lambda] = integrate(s, q, nu, nuDot, a, lambda, u, t, P);
+            [q, nu, nuDot, a, lambda] = integrate(s, q, nu, nuDot, a, lambda, u, t, P, y0);
             yNow = []; % the outputs of the new state, computed when asked
+        end
+        if ~isempty(D) % the inputs at the end of the step, as applied
+            if isempty(yNow), [~, yNow] = outputs(s, q, nu, nuDot, outNames, outFirst); end
+            u = u + D*(yNow - y0);
         end
         t = t + h;
         started = true;
@@ -116,10 +149,11 @@ function sm = simulation(s, opts)
     end
 end
 
-function [q, nu, nuDot, a, lambda] = integrate(s, q, nu, nuDot, a, lambda, u, t, P)
+function [q, nu, nuDot, a, lambda] = integrate(s, q, nu, nuDot, a, lambda, u, t, P, y0)
 % One generalised-alpha step from t to t + h: Newton iterations on the new
 % accelerations and multipliers, Eqs. (4.6) and (7.4), then the velocities
-% projected onto the constraints, Eq. (7.5).
+% projected onto the constraints, Eq. (7.5). With feedback (P.D), the
+% inputs are u + D*(y - y0), y the fed-back outputs at the new state.
     n = numel(nu);
     nc = numel(lambda);
     h = P.h;
@@ -127,10 +161,20 @@ function [q, nu, nuDot, a, lambda] = integrate(s, q, nu, nuDot, a, lambda, u, t,
     previous = inf;
     for it = 1:P.maxIter
         [qNew, nuNew] = predict(s, q, nu, nuDot, a, nuDotNew, P);
+        uIt = u;
+        if isfield(P, 'D')
+            [y, C] = fedOutputs(s, qNew, nuNew, P.fed);
+            uIt = u + P.D*(y - y0);
+        end
         if it == 1 % tangents once per step (modified Newton)
-            [F, Kt, Ct, M] = forces(s, qNew, nuNew, u);
+            [F, Kt, Ct, M] = forces(s, qNew, nuNew, uIt);
+            if isfield(P, 'D') % the feedback as a spring and damper: -dF/dq, -dF/dnu
+                BD = inputMatrix(s, qNew)*P.D;
+                Kt = Kt - BD(:, P.isPos)*C(P.isPos, :);
+                Ct = Ct - BD(:, P.isVel)*C(P.isVel, :);
+            end
         else
-            [F, ~, ~, M] = forces(s, qNew, nuNew, u, false);
+            [F, ~, ~, M] = forces(s, qNew, nuNew, uIt, false);
         end
         [g, G] = constraints(s, qNew);
 
@@ -161,6 +205,19 @@ function [q, nu, nuDot, a, lambda] = integrate(s, q, nu, nuDot, a, lambda, u, t,
         M = massMatrix(s, q);
         sol = [M, G'; G, zeros(nc)]\[zeros(n, 1); -G*nu];
         nu = nu + sol(1:n);
+    end
+end
+
+function [y, C] = fedOutputs(s, q, nu, fed)
+% The fed-back outputs (zero elsewhere) and their rows of dy/dq (position)
+% or dy/dnu (velocity): the same row J of the coordinate Jacobian.
+    y = zeros(numel(fed), 1);
+    C = zeros(numel(fed), numel(nu));
+    for i = find(fed)'
+        sig = s.outSignals(i);
+        [c, J] = coord(s, sig.kind, sig.idx, q);
+        C(i,:) = J(sig.dir, :);
+        if strcmp(sig.type, 'displacement'), y(i) = c(sig.dir); else, y(i) = C(i,:)*nu; end
     end
 end
 

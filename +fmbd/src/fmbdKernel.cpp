@@ -12,7 +12,7 @@
 //   y                    = fmbdKernel('outputs', P, q, nu, nuDot)
 //   [psiJ, psiR]         = fmbdKernel('turns', P, q)
 //   q                    = fmbdKernel('retract', P, q, dq)
-//   [q, nu, nuDot, a, lambda, info, y] = fmbdKernel('step', P, q, nu, nuDot, a, lambda, u, params)
+//   [q, nu, nuDot, a, lambda, info, y] = fmbdKernel('step', P, q, nu, nuDot, a, lambda, u, params[, D, y0])
 //       one time step of System.simulation; params = [h alphaM alphaF gam bet ca tol maxIter],
 //       info = [iterations, last Newton change], y = the outputs after the step
 //
@@ -621,6 +621,21 @@ void elasticTerms(const Model& m, int u, const M3& R, const double* eta, const d
 // ---------------------------------------------------------------------------
 // forces, constraints, mass matrix and outputs
 
+// F += (generalised force of input i)*value
+void addInput(const Model& m, Kinematics& kin, int i, double value, std::vector<double>& F) {
+    int kind = int(m.inKind[i]), idx = int(m.inIdx[i]), dir = int(m.inDir[i]);
+    if (kind == 2 && dir > 3) { // moment in world axes on a reference point
+        const Anchor& A = kin.anchor(int(m.rAnchor[idx - 1]));
+        V3 mu;
+        mu[dir - 4] = value;
+        V3 mb = tr(A.R)*mu;
+        for (int l = 0; l < A.w; ++l) F[A.c0 + l] += dot(A.Jw.col3(l), mb);
+    } else { // force or torque on a joint coordinate, point or node set
+        Coord c = kin.coord(kind, idx);
+        for (int l = 0; l < int(c.J.cols.size()); ++l) F[c.J.cols[l]] += c.J.J(dir - 1, l)*value;
+    }
+}
+
 void forces(const Model& m, const Config& q, Kinematics& kin, const double* nu, const double* u,
             bool tangents, std::vector<double>& F, Mat& Kt, Mat& Ct, Mat& M) {
     const int n = m.nv;
@@ -711,19 +726,7 @@ void forces(const Model& m, const Config& q, Kinematics& kin, const double* nu, 
     }
 
     // inputs
-    for (int i = 0; i < m.nIn; ++i) {
-        int kind = int(m.inKind[i]), idx = int(m.inIdx[i]), dir = int(m.inDir[i]);
-        if (kind == 2 && dir > 3) { // moment in world axes on a reference point
-            const Anchor& A = kin.anchor(int(m.rAnchor[idx - 1]));
-            V3 mu;
-            mu[dir - 4] = u[i];
-            V3 mb = tr(A.R)*mu;
-            for (int l = 0; l < A.w; ++l) F[A.c0 + l] += dot(A.Jw.col3(l), mb);
-        } else { // force or torque on a joint coordinate, point or node set
-            Coord c = kin.coord(kind, idx);
-            for (int l = 0; l < int(c.J.cols.size()); ++l) F[c.J.cols[l]] += c.J.J(dir - 1, l)*u[i];
-        }
-    }
+    for (int i = 0; i < m.nIn; ++i) addInput(m, kin, i, u[i], F);
 }
 
 void constraints(const Model& m, Kinematics& kin, bool reduce, std::vector<double>& g, Mat& G) {
@@ -903,12 +906,21 @@ void updateTurns(const Model& m, Config& q) {
 // One step from t to t + h: Newton iterations on the new accelerations and
 // multipliers, Eqs. (4.6) and (7.4), then the velocities projected onto the
 // constraints, Eq. (7.5). Returns the number of iterations and the last change.
+// With feedback D (nIn x nOut, or null), the inputs are u + D*(y - y0), y the
+// position and velocity outputs at the new state, as in simulation.m.
 void step(const Model& m, const Params& P, Config& q, std::vector<double>& nu,
           std::vector<double>& nuDot, std::vector<double>& a, std::vector<double>& lambda,
-          const double* u, int& iterations, double& change) {
+          const double* u, const double* D, const double* y0, int& iterations, double& change) {
     const int n = m.nv, nc = int(lambda.size());
     const double h = P.h, ck = h*h*P.bet*P.ca, cc = h*P.gam*P.ca;
-    std::vector<double> nuDotNew = nuDot, nuNew, aNew, F, g, rhs(n + nc);
+    std::vector<double> nuDotNew = nuDot, nuNew, aNew, F, g, rhs(n + nc), uIt(u, u + m.nIn);
+    std::vector<int> fed; // outputs fed back: position or velocity, with a gain
+    if (D)
+        for (int j = 0; j < m.nOut; ++j) {
+            bool any = false;
+            for (int i = 0; i < m.nIn; ++i) any = any || D[i + m.nIn*j] != 0;
+            if (any && m.outType[j] != 3) fed.push_back(j);
+        }
     Mat Kt, Ct, Kt1, Ct1, M, G;
     Config qNew;
     double previous = INFINITY;
@@ -917,8 +929,38 @@ void step(const Model& m, const Params& P, Config& q, std::vector<double>& nu,
     for (it = 1; it <= P.maxIter; ++it) {
         predict(m, P, q, nu, nuDot, a, nuDotNew, qNew, nuNew, aNew);
         Kinematics kin(m, qNew);
-        forces(m, qNew, kin, nuNew.data(), u, it == 1, F, Kt1, Ct1, M);
-        if (it == 1) { Kt = Kt1; Ct = Ct1; } // tangents once per step (modified Newton)
+        std::vector<Coord> cy;
+        for (int i = 0; i < m.nIn; ++i) uIt[i] = u[i];
+        for (int j : fed) {
+            cy.push_back(kin.coord(int(m.outKind[j]), int(m.outIdx[j])));
+            const Coord& c = cy.back();
+            int dir = int(m.outDir[j]) - 1;
+            double y = 0;
+            if (m.outType[j] == 1) y = c.v[dir];
+            else for (int l = 0; l < int(c.J.cols.size()); ++l) y += c.J.J(dir, l)*nuNew[c.J.cols[l]];
+            for (int i = 0; i < m.nIn; ++i) uIt[i] += D[i + m.nIn*j]*(y - y0[j]);
+        }
+        forces(m, qNew, kin, nuNew.data(), uIt.data(), it == 1, F, Kt1, Ct1, M);
+        if (it == 1) { // tangents once per step (modified Newton)
+            Kt = Kt1; Ct = Ct1;
+            // the feedback as a spring and damper: -B*D*dy/dq, -B*D*dy/dnu
+            std::vector<double> Bi(n);
+            for (int i = 0; i < m.nIn && !fed.empty(); ++i) {
+                std::fill(Bi.begin(), Bi.end(), 0.0);
+                addInput(m, kin, i, 1.0, Bi);
+                for (int k = 0; k < int(fed.size()); ++k) {
+                    int j = fed[k], dir = int(m.outDir[j]) - 1;
+                    double d = D[i + m.nIn*j];
+                    if (d == 0) continue;
+                    Mat& T = m.outType[j] == 1 ? Kt : Ct;
+                    const SJ& J = cy[k].J;
+                    for (int r = 0; r < n; ++r) {
+                        if (Bi[r] == 0) continue;
+                        for (int l = 0; l < int(J.cols.size()); ++l) T(r, J.cols[l]) -= Bi[r]*d*J.J(dir, l);
+                    }
+                }
+            }
+        }
         constraints(m, kin, true, g, G);
         if (int(g.size()) != nc) mexErrMsgIdAndTxt("fmbd:kernel", "lambda has %d values, %d constraints.", nc, int(g.size()));
 
@@ -1066,9 +1108,14 @@ void mexFunction(int nlhs, mxArray* plhs[], int nrhs, const mxArray* prhs[]) {
         Params P{pp[0], pp[1], pp[2], pp[3], pp[4], pp[5], pp[6], int(pp[7])};
         Config qs = q;
         std::vector<double> nu(nu0, nu0 + n), nuDot(nd0, nd0 + n), a(a0, a0 + n), lambda(l0, l0 + nc);
+        const double *D = nullptr, *y0 = nullptr; // optional implicit feedback
+        if (nrhs > 10 && !mxIsEmpty(prhs[9])) {
+            D = vecArg(prhs[9], m.nIn*m.nOut, "D");
+            y0 = vecArg(prhs[10], m.nOut, "y0");
+        }
         int iterations;
         double change;
-        step(m, P, qs, nu, nuDot, a, lambda, u, iterations, change);
+        step(m, P, qs, nu, nuDot, a, lambda, u, D, y0, iterations, change);
         plhs[0] = configToMx(prhs[2], qs);
         if (nlhs > 1) plhs[1] = toMx(nu);
         if (nlhs > 2) plhs[2] = toMx(nuDot);
