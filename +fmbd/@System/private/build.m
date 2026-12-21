@@ -47,9 +47,24 @@ function P = kernelModel(s)
 % for "auto" the environment variable FMBD_ENGINE can choose, e.g. in tests).
     engine = s.Engine;
     if engine == "auto" && ~isempty(getenv('FMBD_ENGINE')), engine = string(getenv('FMBD_ENGINE')); end
+    kernelVersion = 2; % the interface this code needs (kVersion in fmbdKernel.cpp)
     available = exist('fmbdKernel', 'file') == 3;
     if engine == "cpp" && ~available
         error('fmbd:System', 'Engine "cpp": the C++ kernel is not built; run fmbd.buildKernel.');
+    end
+    if available && engine ~= "matlab"
+        try
+            v = fmbdKernel('version');
+        catch
+            v = 0; % older than the version command
+        end
+        if v ~= kernelVersion % an outdated kernel could skip features silently
+            msg = sprintf(['The C++ kernel is version %d, this fmbd needs version %d; ' ...
+                           'run fmbd.buildKernel to update it.'], v, kernelVersion);
+            if engine == "cpp", error('fmbd:System', '%s', msg); end
+            warning('fmbd:kernel', '%s Using the MATLAB code.', msg);
+            available = false;
+        end
     end
     P = [];
     if available && engine ~= "matlab", P = pack(s); end

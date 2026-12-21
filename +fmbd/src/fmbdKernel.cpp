@@ -13,6 +13,7 @@
 //   [psiJ, psiR]         = fmbdKernel('turns', P, q)
 //   q                    = fmbdKernel('retract', P, q, dq)
 //   [q, nu, nuDot, a, lambda, info, y] = fmbdKernel('step', P, q, nu, nuDot, a, lambda, u, params[, D, y0])
+//   v = fmbdKernel('version')
 //       one time step of System.simulation; params = [h alphaM alphaF gam bet ca tol maxIter],
 //       info = [iterations, last Newton change], y = the outputs after the step
 //
@@ -1050,7 +1051,15 @@ const double* vecArg(const mxArray* a, int n, const char* name) {
 
 } // namespace
 
+// Interface version: raise it with every change to the commands or the
+// packed model, together with kernelVersion in build.m.
+constexpr int kVersion = 2;
+
 void mexFunction(int nlhs, mxArray* plhs[], int nrhs, const mxArray* prhs[]) {
+    if (nrhs == 1 && mxIsChar(prhs[0])) { // fmbdKernel('version')
+        plhs[0] = mxCreateDoubleScalar(kVersion);
+        return;
+    }
     if (nrhs < 3 || !mxIsChar(prhs[0]))
         mexErrMsgIdAndTxt("fmbd:kernel", "Usage: fmbdKernel(command, P, q, ...).");
     char buf[32];
