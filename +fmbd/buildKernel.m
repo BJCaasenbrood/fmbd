@@ -18,6 +18,10 @@ function buildKernel(mode)
     here = fileparts(mfilename('fullpath'));
     out = fullfile(here, '@System', 'private');
     hasCompiler = ~isempty(mex.getCompilerConfigurations('C++', 'Selected'));
+    if ~hasCompiler && mode ~= "download" && ~isempty(mex.getCompilerConfigurations('C++', 'Installed'))
+        mex('-setup', 'C++'); % installed but not yet chosen (e.g. Visual Studio)
+        hasCompiler = ~isempty(mex.getCompilerConfigurations('C++', 'Selected'));
+    end
     if mode == "download" || (mode == "auto" && ~hasCompiler)
         download(out);
         return
@@ -28,6 +32,11 @@ function buildKernel(mode)
     src = fullfile(here, 'src', 'fmbdKernel.cpp');
     flags = {'-R2018a', '-O', '-outdir', out};
     if ~ispc, flags = [flags, {'CXXFLAGS=$CXXFLAGS -std=c++17', 'CXXOPTIMFLAGS=-O3 -DNDEBUG'}]; end
+    if ismac % the kernel uses the C MEX interface (mexFunction): export its symbols
+        maps = fullfile(matlabroot, 'extern', 'lib', computer('arch'));
+        flags = [flags, {sprintf('LINKEXPORT=-Wl,-exported_symbols_list,"%s"', fullfile(maps, 'mexFunction.map')), ...
+                 sprintf('LINKEXPORTVER=-Wl,-exported_symbols_list,"%s"', fullfile(maps, 'c_exportsmexfileversion.map'))}];
+    end
     if isunix && ~ismac
         % MATLAB loads its own, older libstdc++, so link the compiler's
         % statically (mex itself adds -lstdc++ in LINKLIBS)
