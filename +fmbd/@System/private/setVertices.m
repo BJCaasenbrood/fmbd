@@ -1,6 +1,10 @@
 function setVertices(h, V, M)
 %SETVERTICES Move bodies drawn by drawBodies to the positions V{i}. With
 % frames M, a body drawn in its own frame only gets its new matrix M{i}.
+% A rotation matrix is a valid transform, but the graphics driver's check
+% can still warn (DiceyTransformMatrix) on each frame: silence only that.
+w = warning('off', 'MATLAB:hg:DiceyTransformMatrix');
+restore = onCleanup(@() warning(w));
 for i = 1:numel(h)
     if nargin > 2 && ~isempty(M{i})
         % a diverged simulation gives NaN, which hgtransform rejects

@@ -8,7 +8,11 @@ h = gobjects(1, numel(bodies));
 held = ishold;  hold on
 for i = 1:numel(bodies)
     parent = gca;
-    if ~isempty(M{i}), parent = hgtransform('Matrix', M{i}); end
+    if ~isempty(M{i}) % (see setVertices for the warning)
+        w = warning('off', 'MATLAB:hg:DiceyTransformMatrix');
+        parent = hgtransform('Matrix', M{i});
+        warning(w);
+    end
     F = bodies{i}.F;
     if isempty(F)
         h(i) = plot3(V{i}(1), V{i}(2), V{i}(3), 'ko', 'MarkerFaceColor', C{i}(1,:), ...

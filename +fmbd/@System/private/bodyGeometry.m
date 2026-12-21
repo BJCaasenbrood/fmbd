@@ -15,7 +15,12 @@ function [V, M] = bodyGeometry(s, x, k, scale)
             rows = s.bodyOffset(i) + (1:s.Bodies{i}.nNode);
             V{i} = B.Xl(rows, :);
             if isempty(rows), V{i} = s.bodyCenter(:,i)'; end % point mass: its centre
-            M{i} = [x.R(:,:,u,k), x.r(:,u,k); 0 0 0 1];
+            R = x.R(:,:,u,k);
+            if all(isfinite(R), 'all') % (NaN: a diverged simulation, skipped by setVertices)
+                [U, ~, W] = svd(R); % exactly orthonormal: no round-off shear
+                R = U*W';
+            end
+            M{i} = [R, x.r(:,u,k); 0 0 0 1];
         end
     end
 end
