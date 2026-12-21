@@ -32,11 +32,7 @@ function buildKernel(mode)
     src = fullfile(here, 'src', 'fmbdKernel.cpp');
     flags = {'-R2018a', '-O', '-outdir', out};
     if ~ispc, flags = [flags, {'CXXFLAGS=$CXXFLAGS -std=c++17', 'CXXOPTIMFLAGS=-O3 -DNDEBUG'}]; end
-    if ismac % the kernel uses the C MEX interface (mexFunction): export its symbols
-        maps = fullfile(matlabroot, 'extern', 'lib', computer('arch'));
-        flags = [flags, {sprintf('LINKEXPORT=-Wl,-exported_symbols_list,"%s"', fullfile(maps, 'mexFunction.map')), ...
-                 sprintf('LINKEXPORTVER=-Wl,-exported_symbols_list,"%s"', fullfile(maps, 'c_exportsmexfileversion.map'))}];
-    end
+    if ismac, flags = [flags, {'LINKEXPORTCPP='}]; end % C MEX API only: no C++ API exports
     if isunix && ~ismac
         % MATLAB loads its own, older libstdc++, so link the compiler's
         % statically (mex itself adds -lstdc++ in LINKLIBS)
