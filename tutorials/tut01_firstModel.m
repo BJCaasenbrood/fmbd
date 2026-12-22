@@ -49,7 +49,8 @@ s.output('tipz', 'tip', [], 3);
 %% 3. Simulation with a controller in the loop
 % |simulate| integrates the nonlinear equations in time, with large joint
 % angles and the forearm's modes in its moving frame. The controller
-% |Input = @(t, y)| gets the outputs of the previous step.
+% |Input = @(t, y)| gets the outputs of the previous step; its gains on
+% the outputs act without delay (see tutorial 9).
 ref = [1.0; -1.5]; % target angles (rad)
 kp  = [16; 1.5];  kd = [1.8; 0.15]; % PD gains (about 2 Hz bandwidth)
 pd  = @(t, y) kp.*(ref - [y.th1; y.th2]) - kd.*[y.w1; y.w2];

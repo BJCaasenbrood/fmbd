@@ -41,6 +41,7 @@ s.animate(t, x, Scale = 100); % deformation magnified
 x0 = s.equilibrium();
 [f, V] = s.modes(x0); % s.plotMode(x0, V(:,k)) shows mode k
 sys = s.statespace(x0, Modes = 20, Format = "ss"); % needs the Control System Toolbox
+s.frf(x0, logspace(0, 3, 500), Inputs = "tau", Outputs = "th"); % frequency response (plot)
 
 % another pose: set joint positions (rad; twist about the joint axis: any angle), then solve again
 s.pose('shoulder', 0.8);
@@ -50,8 +51,9 @@ x2 = s.equilibrium(Hold = "shoulder");   % x2.u = the holding torque
 ```
 
 ## Controllers and Simulink
-`simulate` calls `Input = @(t, y) ...` once per time step, with the outputs of the step before. The
-same model can also be driven from outside, step by step:
+`simulate` calls `Input = @(t, y) ...` once per time step, with the outputs of the step before; the
+controller's gains on the outputs act without delay (below). The same model can also be driven from
+outside, step by step:
 
 ```matlab
 sm = s.simulation(Initial = x0, Step = 1e-3);
@@ -110,8 +112,8 @@ on the PATH.
 Put the `setenv` line in your `startup.m`, and check the setup with `fmbd.gmsh('--version')`.
 
 ## Getting started
-The [`tutorials`](tutorials/README.md) folder has eight scripts that build up from a first model
-to elastic bodies in motion. The [`examples`](examples) folder has three complete models: an STL
+The [`tutorials`](tutorials/README.md) folder has nine scripts that build up from a first model
+to elastic bodies in motion and control. The [`examples`](examples) folder has three complete models: an STL
 assembly with a rigid payload, a two-link arm at several poses, and a parallel leaf-spring guide.
 All functions have help text, e.g. `help fmbd.System/simulate`.
 

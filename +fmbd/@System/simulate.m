@@ -6,7 +6,8 @@ function [t, y, x] = simulate(s, tspan, opts)
 %   coordinates), nu (velocities) and u (inputs).
 %   Options:
 %     Step     time step (default 1e-3)
-%     Input    controller u = f(t, y), using the outputs of the previous step
+%     Input    controller u = f(t, y), called once per step with the outputs
+%              of the previous step (its gains act without delay: Feedback)
 %     Initial  start state, e.g. from equilibrium
 %     Rho      numerical damping, 0..1 (default 0.8; 1 = none)
 %     Tol      Newton tolerance (default 1e-8)
@@ -17,10 +18,12 @@ function [t, y, x] = simulate(s, tspan, opts)
 %              itself is still called once per step, with the outputs of
 %              the previous step, and any controller works: the rest of
 %              it (feedforward, friction, filters, saturation) stays
-%              explicit. Probing calls Input a few times at the start
+%              explicit. Input then gets the time at the end of the step,
+%              where the fed-back outputs are taken, so references stay
+%              in phase. Probing calls Input a few times at the start
 %              time; a controller that counts its calls instead of using
 %              t would run ahead. "off": all feedback one step late, as
-%              by a sampled controller.
+%              by a sampled controller (Input gets the start of the step).
 %   For a controller outside MATLAB's loop (e.g. Simulink), see simulation.
     arguments
         s

@@ -1,5 +1,11 @@
 function [v, Jv] = coord(s, kind, idx, q)
 % Coordinates and Jacobian of a joint, reference point or node set.
+    if ~isempty(s.kernel) % C++ kernel (same results)
+        code = 1*strcmp(kind, 'joint') + 2*strcmp(kind, 'ref');
+        if code == 0, code = 3; end % node set
+        [v, Jv] = fmbdKernel('coord', s.kernel, q, code, idx);
+        return
+    end
     switch kind
         case 'joint' % the free joint coordinates
             [coords, Jc] = jointKin(s, idx, q);

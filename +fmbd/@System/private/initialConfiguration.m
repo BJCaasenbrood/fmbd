@@ -19,14 +19,20 @@ function q = initialConfiguration(s, q)
     % are given joint positions
     isGiven = @(T) all(arrayfun(@(term) strcmp(term.kind, 'joint') && ...
                        ~isempty(s.Joints(term.idx).position), T.terms));
-    unstretched = s.transData(arrayfun(@(T) ~isempty(T.k) && ~isGiven(T), s.transData));
+    unstretched = find(arrayfun(@(T) ~isempty(T.k) && ~isGiven(T), s.transData));
 
     % only the frames move; the modal coordinates stay zero
     frames = arrayfun(@(B) B.cols(1:min(6, end)), s.units, 'UniformOutput', false); % none if frozen
     frames = [frames{:}];
 
-    % approach large positions in increments of at most 0.3
-    nIncrements = max(1, ceil(max([abs(target(:,3)); 0])/0.3));
+    % approach the positions from where the joints are now (zero, or the
+    % last pose) in increments of at most 0.3
+    start = zeros(size(target, 1), 1);
+    for i = 1:size(target, 1)
+        coords = coord(s, 'joint', target(i,1), q);
+        start(i) = coords(target(i,2));
+    end
+    nIncrements = max(1, ceil(max([abs(target(:,3) - start); 0])/0.3));
     for inc = 1:nIncrements
         fraction = inc/nIncrements;
         for it = 1:50
@@ -34,11 +40,11 @@ function q = initialConfiguration(s, q)
             [g, G] = constraints(s, q, false);
             for i = 1:size(target, 1)
                 [coords, Jc] = coord(s, 'joint', target(i,1), q);
-                g = [g; coords(target(i,2)) - fraction*target(i,3)]; %#ok<AGROW>
+                g = [g; coords(target(i,2)) - (start(i) + fraction*(target(i,3) - start(i)))]; %#ok<AGROW>
                 G = [G; Jc(target(i,2), :)]; %#ok<AGROW>
             end
-            for T = unstretched
-                [delta, Jd] = stretch(s, T, q);
+            for t = unstretched
+                [delta, Jd] = stretch(s, t, q);
                 g = [g; delta]; %#ok<AGROW>
                 G = [G; Jd]; %#ok<AGROW>
             end

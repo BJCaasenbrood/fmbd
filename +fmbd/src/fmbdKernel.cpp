@@ -13,6 +13,9 @@
 //   [psiJ, psiR]         = fmbdKernel('turns', P, q)
 //   q                    = fmbdKernel('retract', P, q, dq)
 //   [q, nu, nuDot, a, lambda, info, y] = fmbdKernel('step', P, q, nu, nuDot, a, lambda, u, params[, D, y0])
+//   [v, Jv] = fmbdKernel('coord', P, q, kind, idx)       kind 1 joint, 2 reference point, 3 node set
+//   [delta, Jd] = fmbdKernel('stretch', P, q, t)          transmission t
+//   K = fmbdKernel('stiffness', P, q, nu, u, lambda, cols) -d(F - G'*lambda)/dq, central differences
 //   v = fmbdKernel('version')
 //       one time step of System.simulation; params = [h alphaM alphaF gam bet ca tol maxIter],
 //       info = [iterations, last Newton change], y = the outputs after the step
@@ -1053,7 +1056,7 @@ const double* vecArg(const mxArray* a, int n, const char* name) {
 
 // Interface version: raise it with every change to the commands or the
 // packed model, together with kernelVersion in build.m.
-constexpr int kVersion = 2;
+constexpr int kVersion = 3;
 
 void mexFunction(int nlhs, mxArray* plhs[], int nrhs, const mxArray* prhs[]) {
     if (nrhs == 1 && mxIsChar(prhs[0])) { // fmbdKernel('version')
@@ -1136,6 +1139,60 @@ void mexFunction(int nlhs, mxArray* plhs[], int nrhs, const mxArray* prhs[]) {
             mxGetDoubles(plhs[5])[1] = change;
         }
         if (nlhs > 6) plhs[6] = toMx(outputs(m, qs, nu.data(), nuDot.data()));
+    } else if (cmd == "coord") {
+        if (nrhs < 5) mexErrMsgIdAndTxt("fmbd:kernel", "coord needs P, q, kind, idx.");
+        Kinematics kin(m, q);
+        Coord c = kin.coord(int(mxGetScalar(prhs[3])), int(mxGetScalar(prhs[4])));
+        mxArray* v = mxCreateDoubleMatrix(c.n, 1, mxREAL);
+        mxArray* J = mxCreateDoubleMatrix(c.n, n, mxREAL);
+        for (int i = 0; i < c.n; ++i) {
+            mxGetDoubles(v)[i] = c.v[i];
+            for (int l = 0; l < int(c.J.cols.size()); ++l)
+                mxGetDoubles(J)[i + size_t(c.n)*c.J.cols[l]] = c.J.J(i, l);
+        }
+        plhs[0] = v;
+        if (nlhs > 1) plhs[1] = J; else mxDestroyArray(J);
+    } else if (cmd == "stretch") {
+        if (nrhs < 4) mexErrMsgIdAndTxt("fmbd:kernel", "stretch needs P, q, t.");
+        int t = int(mxGetScalar(prhs[3])) - 1;
+        if (t < 0 || t >= m.nT) mexErrMsgIdAndTxt("fmbd:kernel", "No transmission %d.", t + 1);
+        Kinematics kin(m, q);
+        std::vector<double> Jd;
+        double delta = kin.stretch(t, Jd);
+        plhs[0] = mxCreateDoubleScalar(delta);
+        if (nlhs > 1) {
+            plhs[1] = mxCreateDoubleMatrix(1, n, mxREAL);
+            for (int col = 0; col < n && col < int(Jd.size()); ++col) mxGetDoubles(plhs[1])[col] = Jd[col];
+        }
+    } else if (cmd == "stiffness") {
+        if (nrhs < 7) mexErrMsgIdAndTxt("fmbd:kernel", "stiffness needs P, q, nu, u, lambda, cols.");
+        const double* nu = vecArg(prhs[3], n, "nu");
+        const double* u = vecArg(prhs[4], m.nIn, "u");
+        int nc = int(mxGetNumberOfElements(prhs[5]));
+        const double* lambda = vecArg(prhs[5], nc, "lambda");
+        int ncols = int(mxGetNumberOfElements(prhs[6]));
+        const double* cols = vecArg(prhs[6], ncols, "cols");
+        const double e = 1e-5; // ~ eps^(1/3), as stiffness.m
+        Mat K(n, n), Kt, Ct, M, G;
+        std::vector<double> F, g, dq(n, 0.0), r[2];
+        for (int k = 0; k < ncols; ++k) {
+            int j = int(cols[k]) - 1;
+            if (j < 0 || j >= n) mexErrMsgIdAndTxt("fmbd:kernel", "Column %d out of range.", j + 1);
+            for (int side = 0; side < 2; ++side) {
+                dq[j] = side == 0 ? e : -e;
+                Config qs = retract(m, q, dq);
+                Kinematics kin(m, qs);
+                forces(m, qs, kin, nu, u, false, F, Kt, Ct, M);
+                constraints(m, kin, true, g, G);
+                if (int(g.size()) != nc) mexErrMsgIdAndTxt("fmbd:kernel", "lambda has %d values, %d constraints.", nc, int(g.size()));
+                r[side] = F;
+                for (int c = 0; c < nc; ++c)
+                    for (int i = 0; i < n; ++i) r[side][i] -= G(c, i)*lambda[c];
+            }
+            dq[j] = 0;
+            for (int i = 0; i < n; ++i) K(i, j) = -(r[0][i] - r[1][i])/(2*e);
+        }
+        plhs[0] = toMx(K);
     } else if (cmd == "retract") {
         if (nrhs < 4) mexErrMsgIdAndTxt("fmbd:kernel", "retract needs P, q, dq.");
         const double* dq = vecArg(prhs[3], n, "dq");

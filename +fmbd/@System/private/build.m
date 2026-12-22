@@ -3,7 +3,7 @@ function build(s)
 % solvers use. Runs on first use, and again after the model has changed.
     if s.built, return, end
     s.kinCache = []; % joint kinematics of the old model (see jointKin)
-    s.kernel = [];   % the C++ kernel gets the new model at the end
+    s.kernel = [];   % the C++ kernel gets the new model once it is compiled
 
     q = buildUnits(s);
     buildReferencePoints(s);
@@ -21,8 +21,13 @@ function build(s)
     % initial configuration: joints at their Position, elastic
     % transmissions unstretched, elastic bodies undeformed
     s.keepRows = [];
+    s.kernel = kernelModel(s); % already for the pose solve (keepRows follow below)
     q.psiJ = zeros(1, numel(s.jointFrames)); % twist references (updateTurns)
     q.psiR = zeros(3, numel(s.refFrames));   % per world axis
+    if ~isempty(s.warm) && isequal(s.warm.signature, signature(s)) && ...
+       isequal(size(s.warm.q.r), size(q.r)) && isequal(size(s.warm.q.e), size(q.e))
+        q = s.warm.q; % only joint positions changed: start from the last pose
+    end
     q = initialConfiguration(s, q);
 
     % drop redundant constraints: keep the rows of G that a pivoted QR of
@@ -36,10 +41,20 @@ function build(s)
         s.keepRows = sort(order(1:rankG));
     end
 
+    if ~isempty(s.kernel), s.kernel.keep = double(s.keepRows(:)'); end
+
     s.q0 = q;
     s.nu0 = initialVelocities(s, q);
-    s.kernel = kernelModel(s);
+    s.warm = struct('signature', {signature(s)}, 'q', q);
     s.built = true;
+end
+
+function sig = signature(s)
+% The model apart from the joint positions and velocities: when only those
+% change (pose), the next build can start from the last configuration.
+    J = s.Joints;
+    if ~isempty(J), J = rmfield(J, {'position', 'velocity'}); end
+    sig = {J, s.Refs, s.Transmissions, s.Ties, s.Fixes, cellfun(@(b) b.nNode, s.Bodies)};
 end
 
 function P = kernelModel(s)
@@ -47,7 +62,7 @@ function P = kernelModel(s)
 % for "auto" the environment variable FMBD_ENGINE can choose, e.g. in tests).
     engine = s.Engine;
     if engine == "auto" && ~isempty(getenv('FMBD_ENGINE')), engine = string(getenv('FMBD_ENGINE')); end
-    kernelVersion = 2; % the interface this code needs (kVersion in fmbdKernel.cpp)
+    kernelVersion = 3; % the interface this code needs (kVersion in fmbdKernel.cpp)
     available = exist('fmbdKernel', 'file') == 3;
     if engine == "cpp" && ~available
         error('fmbd:System', 'Engine "cpp": the C++ kernel is not built; run fmbd.buildKernel.');

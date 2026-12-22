@@ -20,5 +20,8 @@ compare their results with a hand calculation. Run them section by section in th
    a controller check.
 8. [`tut08_elastic`](tut08_elastic.m): a flexible pendulum, the number of modes, damping and the
    deformation field.
+9. [`tut09_control`](tut09_control.m): an arm with base motors and belts: holding torques
+   (`equilibrium(Hold)`), frequency responses (`frf`), a PD move with feedforward and implicit
+   feedback, step-by-step simulation and Simulink, and the C++ kernel. No Gmsh needed.
 
 The scripts in `../examples` combine these features in larger models.

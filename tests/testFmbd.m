@@ -151,6 +151,14 @@ s.pose('shoulder', 0.3, 'elbow', -1);  [~, y1] = s.simulate([0 1e-3]);
 s.pose('shoulder', [], 'elbow', []);   [~, y0] = s.simulate([0 1e-3]);
 check('pose sets the joints, and [] clears them again', [y1.q1(1), y1.q2(1), y0.q1(1), y0.q2(1)], ...
       [0.3, -1, 0, 0], 1e-12);
+% after a pose change the pose solve starts from the last pose (warm): the
+% same configuration as a model built in that pose from scratch
+s.pose('shoulder', 0.3, 'elbow', -1);  s.simulate([0 1e-3]);
+s.pose('shoulder', 2.5, 'elbow', -2.8);  [~, ~, xw] = s.simulate([0 1e-3]);
+s.add(fmbd.Body.pointMass(1e-3, [5 5 5], 1e-6*eye(3), Name = 'extra')); % model change: cold start
+s.fix('extra');  [~, ~, xc] = s.simulate([0 1e-3]);
+check('pose: warm-started pose solve == cold start', [xw.r(:,:,1), reshape(xw.R(:,:,:,1), 3, [])], ...
+      [xc.r(:,1:2,1), reshape(xc.R(:,:,1:2,1), 3, [])], 1e-10);
 lastwarn('');  w = warning('off', 'fmbd:pose');  s.pose('elbow', 90);  warning(w);
 [~, wid] = lastwarn();  s.pose('elbow', []);
 check('pose warns for a twist beyond a full turn (degrees given)', strcmp(wid, 'fmbd:pose'), true, 0);
@@ -230,6 +238,19 @@ for built = [false true]
     if built, f2 = s.modes(); else, f1 = s.modes(s.equilibrium(Input = kj*[0; th])); end
 end
 check('Linearised with holding torques (x.u) == relaxed at that pose', f1, f2, 1e-9);
+
+% frf of a mass on a spring and damper: x/F = 1/(k - m w^2 + j c w), and
+% velocity and acceleration outputs j w and -w^2 times that
+s = fmbd.System();
+s.add(fmbd.Body.pointMass(2, [0 0 0], 1e-3*eye(3), Name = 'b'));
+s.joint('ground', 'b', 'prismatic', Axis = [1 0 0], Point = [0 0 0], Stiffness = 800, Damping = 3, Name = 'p');
+s.input('F', 'p');  s.output('x', 'p');  s.output('v', 'p', Type = 'velocity');
+s.output('acc', 'p', Type = 'acceleration');
+f = logspace(-1, 2, 50);  w = 2*pi*f;
+G = 1./(800 - 2*w.^2 + 3i*w);
+H = s.frf([], f);
+check('frf == analytic (displacement, velocity, acceleration)', ...
+      squeeze(H(:,1,:))./[G; 1i*w.*G; -w.^2.*G], 1, 1e-10);
 
 % equilibrium(Hold): the input that holds a pendulum at its pose is the
 % gravity torque m g L cos(th), and with it the pendulum stays at rest

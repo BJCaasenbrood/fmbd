@@ -73,6 +73,7 @@ properties (Access = private)
     keepRows % independent constraint rows
     kinCache = [] % joint kinematics at the last configuration (jointKin)
     kernel = [] % packed model for the C++ kernel (pack), [] for MATLAB
+    warm = [] % last build: model signature and configuration (start of the next pose solve)
 end
 
 methods

@@ -37,7 +37,7 @@ function buildKernel(mode)
         % MATLAB loads its own, older libstdc++, so link the compiler's
         % statically (mex itself adds -lstdc++ in LINKLIBS)
         lib = fullfile(matlabroot, 'bin', computer('arch'));
-        flags = [flags, {'LDFLAGS=$LDFLAGS -static-libstdc++ -static-libgcc', ...
+        flags = [flags, {'LDFLAGS=$LDFLAGS -static-libstdc++', ...
                  sprintf('LINKLIBS=-Wl,-rpath-link,%s -L"%s" -lmx -lmex -lm', lib, lib)}];
     end
     mex(flags{:}, src);
